@@ -165,3 +165,9 @@ body:not(.is-admin) .pack.on{border-color:var(--primary);box-shadow:0 0 0 2px va
 body:not(.is-admin) [data-field]:focus{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary),0 0 20px #21c6b78c}
 #sum{overflow-wrap:break-word}
 @keyframes glow{50%{box-shadow:0 0 0 2px var(--primary),0 0 30px #21c6b7}}
+
+/* kotak menu footer dengan efek menyala */
+.foot nav{gap:8px;align-items:stretch;align-self:start;padding:16px;border:1.5px solid var(--primary);border-radius:var(--radius);background:var(--surface);box-shadow:0 0 0 3px #21c6b71f,0 0 18px #21c6b766;animation:foot-glow 3s ease-in-out infinite}
+.foot nav a{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--ink);font-weight:600;transition:box-shadow var(--ease),border-color var(--ease)}
+.foot nav a:hover,.foot nav a:focus-visible{border-color:var(--primary);box-shadow:0 0 14px #21c6b799;text-decoration:none}
+@keyframes foot-glow{50%{box-shadow:0 0 0 4px #21c6b733,0 0 30px #21c6b7a6}}
