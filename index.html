@@ -3,17 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>NOL PAY | Top up game dan produk digital</title>
-<meta name="description" content="Top up game favorit dengan cepat dan praktis di NOL PAY.">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Plus+Jakarta+Sans:wght@400;600&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#ffffff">
+<title>NOL PAY | Marketplace produk digital</title>
+<meta name="description" content="Katalog produk digital NOL PAY: lihat produk, nominal, dan harga.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
-<header><a class="logo" href="#/"><b>N</b>NOL PAY</a>
-<nav><a href="#/">Beranda</a><a href="#/katalog">Katalog</a><a href="#/bantuan">Bantuan</a></nav></header>
+<header class="site">
+  <div class="bar">
+    <a class="logo" href="#/"><b>N</b>NOL PAY</a>
+    <nav class="links" aria-label="Utama"><a href="#/">Beranda</a><a href="#/katalog">Katalog</a><a href="#/bantuan">Bantuan</a></nav>
+    <form class="search" id="top-search" role="search"><input type="search" name="q" placeholder="Cari produk" aria-label="Cari produk"><button aria-label="Cari"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button></form>
+    <button class="burger" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="drop"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  </div>
+  <div class="drop" id="drop" hidden><a href="#/">Beranda</a><a href="#/katalog">Katalog</a><a href="#/bantuan">Bantuan</a></div>
+  <nav class="catnav" id="catnav" aria-label="Kategori" hidden></nav>
+</header>
 <main id="view" aria-live="polite"></main>
-<footer><strong>NOL PAY</strong><p>Top up game dan produk digital.</p>
+<footer><strong>NOL PAY</strong><p>Marketplace produk digital.</p>
 <p><a href="#/katalog">Katalog</a> <a href="#/bantuan">Bantuan</a> <a href="#/admin">Admin</a></p></footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
