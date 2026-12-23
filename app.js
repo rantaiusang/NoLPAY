@@ -96,15 +96,81 @@ function cards(games) {
       <strong>${esc(g.name)}</strong></a>`).join('')}</div>`;
 }
 
-const tiles = cats => `<div class="cats">${cats.map(c => `<a class="card cat" href="${catHref(c)}"><span class="ico">${catIcon(c)}</span><strong>${esc(c.name)}</strong></a>`).join('')}</div>`;
 
-function home({ cats, games }) {
+// Pencarian pintar: awalan nama dulu, lalu awalan kata, lalu nama yang mengandung huruf itu.
+// Nama nominal baru ikut dicari mulai 2 huruf, supaya 1 huruf tidak cocok dengan hampir semua produk.
+function find(games, text) {
+  const q = text.trim().toLowerCase();
+  if (!q) return [...games];
+  const score = g => {
+    const name = g.name.toLowerCase();
+    if (name.startsWith(q)) return 0;
+    if (name.split(/[^\p{L}\p{N}]+/u).some(w => w.startsWith(q))) return 1;
+    if (`${name} ${g.publisher ?? ''}`.toLowerCase().includes(q)) return 2;
+    return q.length > 1 && g.packs.some(p => p.package_name.toLowerCase().includes(q)) ? 3 : 9;
+  };
+  return games.map(g => [score(g), g]).filter(x => x[0] < 9)
+    .sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name, 'id')).map(x => x[1]);
+}
+
+// saran produk muncul langsung saat mengetik
+function suggest(form) {
+  const input = form.querySelector('input'), box = document.createElement('div');
+  box.className = 'suggest'; box.hidden = true; form.append(box);
+  input.autocomplete = 'off';
+  const draw = async () => {
+    if (!input.value.trim()) return box.hidden = true;
+    let data;
+    try { data = await load(); } catch { return box.hidden = true; }
+    if (!input.value.trim()) return box.hidden = true;
+    const list = find(data.games, input.value).slice(0, 6);
+    box.innerHTML = list.length
+      ? list.map(g => `<a href="#/produk/${encodeURIComponent(g.slug)}">${media(gameImages(g), g.cat)}<span>${esc(g.name)}</span></a>`).join('')
+      : '<p>Tidak ada produk yang cocok.</p>';
+    box.hidden = false;
+  };
+  input.addEventListener('input', draw);
+  input.addEventListener('focus', draw);
+  form.addEventListener('focusout', e => { if (!form.contains(e.relatedTarget)) box.hidden = true; });
+  form.addEventListener('keydown', e => { if (e.key === 'Escape') box.hidden = true; });
+  box.addEventListener('mousedown', e => e.preventDefault());
+  box.addEventListener('click', () => { box.hidden = true; input.value = ''; input.blur(); });
+  form.addEventListener('submit', () => box.hidden = true);
+}
+
+// 3 slide gambar: banner produk bila ada, kalau tidak logonya
+function slider(games) {
+  const list = games.filter(g => gameImages(g).some(imgUrl)).slice(0, 3);
+  if (!list.length) return '';
+  return `<section class="slider" aria-label="Sorotan produk"><div class="slides">${list.map(g =>
+    `<a class="slide" href="#/produk/${encodeURIComponent(g.slug)}">${media([g.banner_url, ...gameImages(g)], g.cat, g.name)}<strong>${esc(g.name)}</strong></a>`).join('')}</div>
+    <div class="dots">${list.map((g, i) => `<button type="button" aria-label="Slide ${i + 1}"${i ? '' : ' class="on"'}></button>`).join('')}</div></section>`;
+}
+
+function runSlider() {
+  const track = view.querySelector('.slides'); if (!track) return;
+  const dots = [...view.querySelectorAll('.dots button')];
+  const at = () => Math.round(track.scrollLeft / track.clientWidth);
+  const go = i => track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' });
+  let touched = 0;
+  dots.forEach((d, i) => d.onclick = () => { touched = Date.now(); go(i); });
+  track.onpointerdown = () => touched = Date.now();
+  track.onscroll = () => dots.forEach((d, i) => d.classList.toggle('on', i === at()));
+  const timer = setInterval(() => {
+    if (!track.isConnected) return clearInterval(timer);
+    if (Date.now() - touched > 8000 && !matchMedia('(prefers-reduced-motion: reduce)').matches) go((at() + 1) % dots.length);
+  }, 4000);
+}
+
+function home({ games }) {
   view.innerHTML = `<section class="hero"><h1>Produk digital, dalam satu NOL PAY</h1>
     <p>Cari produk, pilih nominal, dan lihat harganya dengan jelas.</p>
     <form class="herosearch" id="hero-search" role="search"><input type="search" name="q" placeholder="Cari pulsa, game, voucher" aria-label="Cari produk"><button class="btn">Cari</button></form></section>
-    ${cats.length ? `<h2>Kategori</h2>${tiles(cats)}` : ''}
+    ${slider(games)}
     <div class="head"><h2>Produk pilihan</h2><a href="#/katalog">Lihat semua</a></div>${cards(games.slice(0, 4))}`;
   $('#hero-search').onsubmit = search;
+  suggest($('#hero-search'));
+  runSlider();
 }
 
 function catalog({ cats, games }, slug) {
@@ -117,7 +183,7 @@ function catalog({ cats, games }, slug) {
   $('#q').value = pick.q; pick.q = '';
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase(), by = $('#sort').value;
-    const list = games.filter(g => (!cat || g.category_id === cat.id) && (!q || `${g.name} ${g.publisher ?? ''} ${g.packs.map(p => p.package_name).join(' ')}`.toLowerCase().includes(q)));
+    const list = find(games.filter(g => !cat || g.category_id === cat.id), q);
     if (by) list.sort(by === 'price' ? (a, b) => a.min - b.min : (a, b) => a.name.localeCompare(b.name, 'id'));
     $('#count').textContent = `${list.length} produk`;
     $('#list').innerHTML = !list.length && games.length ? empty('Tidak ada produk yang cocok dengan pencarian ini.') : cards(list);
@@ -185,6 +251,7 @@ function search(e) {
   if (location.hash === '#/katalog') route(); else location.hash = '#/katalog';
 }
 $('#top-search').onsubmit = search;
+suggest($('#top-search'));
 
 // belum ada mekanisme pesanan atau pembayaran: jangan menampilkan transaksi apa pun
 const transactions = `<div class="narrow-page"><h1 class="title">Transaksi</h1><div class="empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg><h3>Belum ada transaksi</h3><p>Pembayaran belum dibuka, jadi belum ada pesanan yang bisa dipantau.</p><a class="btn" href="#/katalog">Lihat katalog</a></div></div>`;
