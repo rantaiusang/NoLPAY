@@ -4,10 +4,39 @@ const db = cfg.url && cfg.anonKey && window.supabase ? supabase.createClient(cfg
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const rp = n => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
 const empty = t => `<div class="empty">${t}</div>`;
-const retry = t => empty(`<h3>${t}</h3><p>Daftar ini terisi otomatis setelah produk diaktifkan.</p><button class="btn" data-retry>Coba lagi</button>`);
-const art = `<svg class="art" viewBox="0 0 320 220" aria-hidden="true"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#2ee6d6"/><stop offset="1" stop-color="#3d7bff"/></linearGradient></defs><path fill="url(#g)" d="M85 55h150c42 0 62 45 68 92 6 45-32 62-58 30l-22-27H97l-22 27c-26 32-64 15-58-30 6-47 26-92 68-92Z"/><path stroke="#07101f" stroke-width="12" stroke-linecap="round" d="M82 92v36M64 110h36"/><g fill="#07101f"><circle cx="230" cy="96" r="9"/><circle cx="252" cy="118" r="9"/></g><path fill="#eef4fb" d="m160 8 14 20-14 20-14-20Z"/></svg>`;
+const retry = t => empty(`<h3>${t}</h3><p>Daftar ini terisi otomatis setelah produk dipublikasikan.</p><button class="btn" data-retry>Coba lagi</button>`);
+
+// ikon kategori; admin memilih salah satu kunci ini
+const CAT_ICONS = {
+  game: ['Game', '<rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/>'],
+  gift: ['Gift card', '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M3 12h18M12 8v13M12 8C9 8 7 7 7 5.500S9 3 12 8c3-5 5-4 5-2.500S15 8 12 8"/>'],
+  social: ['Sosial media', '<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"/><path d="M9 11h.01M13 11h.01M17 11h.01"/>'],
+  wallet: ['E-wallet', '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M16 13h.01M3 10h18M6 6l10-3v3"/>'],
+  phone: ['Pulsa & data', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>'],
+  bolt: ['Listrik / PLN', '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>'],
+  repeat: ['Langganan', '<path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>'],
+  box: ['Lainnya', '<path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/>']
+};
+// hanya ikon bila kolom ikon kosong. Tidak dipakai untuk menentukan kategori produk.
+const iconKey = c => CAT_ICONS[c?.icon] ? c.icon : [[/game/, 'game'], [/gift|voucher/, 'gift'], [/sosial|social/, 'social'], [/wallet|dompet/, 'wallet'], [/pulsa|data/, 'phone'], [/pln|listrik/, 'bolt'], [/langganan|subscri|stream/, 'repeat']].find(([re]) => re.test(c?.slug ?? ''))?.[1] ?? 'box';
+const catIcon = c => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${CAT_ICONS[iconKey(c)][1]}</svg>`;
+
+// gambar asli dipakai apa adanya; bila gagal dimuat dicoba kandidat berikutnya, lalu placeholder kategori
+const imgUrl = u => typeof u === 'string' && /^(https?:\/\/|\/)/i.test(u.trim()) ? u.trim() : '';
+function media(urls, cat, alt = '') {
+  const list = [...new Set(urls.map(imgUrl).filter(Boolean))];
+  return `<span class="media">${catIcon(cat)}${list.length ? `<img loading="lazy" decoding="async" src="${esc(list[0])}" alt="${esc(alt)}" data-next="${esc(JSON.stringify(list.slice(1)))}">` : ''}</span>`;
+}
+document.addEventListener('error', e => {
+  const img = e.target; if (!img.matches?.('.media img')) return;
+  const next = JSON.parse(img.dataset.next || '[]');
+  img.parentElement.classList.remove('ok');
+  if (!next.length) return img.remove();
+  img.dataset.next = JSON.stringify(next.slice(1)); img.src = next[0];
+}, true);
+document.addEventListener('load', e => { if (e.target.matches?.('.media img')) e.target.parentElement.classList.add('ok'); }, true);
 let cache;
-const pick = { q: '', cat: '' };
+const pick = { q: '' };
 
 // Supabase membatasi jumlah baris per permintaan, jadi katalog diambil bertahap.
 // Satu nominal bisa punya beberapa SKU supplier: ambil prioritas terkecil, lalu harga termurah.
@@ -29,94 +58,148 @@ async function load() {
   if (!db) throw new Error('Supabase belum dikonfigurasi. Isi config.js.');
   const [packs, ...res] = await Promise.all([
     publicRows(),
-    db.from('np_game_categories').select('id,name').eq('is_active',true).order('sort_order'),
+    // select('*') agar ikon & deskripsi ikut terbaca bila kolomnya sudah ada
+    db.from('np_game_categories').select('*').eq('is_active',true).order('sort_order'),
     db.from('np_games').select('id,category_id,name,slug,publisher,logo_url,banner_url,description').eq('is_active',true).order('sort_order')
   ]);
   const bad = res.find(r => r.error); if (bad) throw bad.error;
-  const [cats, games] = res.map(r => r.data);
-  return cache = { cats, games, packs };
+  const [allCats, allGames] = res.map(r => r.data);
+  const byGame = new Map();
+  packs.forEach(p => byGame.has(p.game_id) ? byGame.get(p.game_id).push(p) : byGame.set(p.game_id, [p]));
+  const catById = new Map(allCats.map(c => [c.id, c]));
+  // layak tampil: punya harga jual aktif, dan kategorinya (bila sudah diisi) aktif.
+  // Produk tanpa kategori hanya muncul di "Semua", tidak dimasukkan ke kategori mana pun.
+  const games = allGames.filter(g => byGame.has(g.id) && (!g.category_id || catById.has(g.category_id))).map(g => ({
+    ...g, cat: catById.get(g.category_id), packs: byGame.get(g.id), min: Math.min(...byGame.get(g.id).map(p => +p.selling_price)) }));
+  const cats = allCats.map(c => ({ ...c, total: games.filter(g => g.category_id === c.id).length })).filter(c => c.total);
+  return cache = { cats, games };
 }
 
-function cards(games, packs) {
-  if (!games.length) return retry('Belum ada game yang bisa ditampilkan');
-  return `<div class="grid">${games.map(g => {
-    const prices = packs.filter(p => p.game_id === g.id).map(p => +p.selling_price);
-    return `<a class="card" href="#/game/${encodeURIComponent(g.slug)}">${g.logo_url || g.banner_url ? `<img loading="lazy" alt="" src="${esc(g.logo_url || g.banner_url)}">` : `<i>${esc(g.name[0])}</i>`}
-      <h3>${esc(g.name)}</h3>${prices.length ? `<span class="price">Mulai ${rp(Math.min(...prices))}</span>` : '<p>Belum tersedia</p>'}</a>`;
-  }).join('')}</div>`;
+const gameImages = g => [g.logo_url, ...g.packs.map(p => p.image_url), g.banner_url];
+const catHref = c => `#/katalog/${encodeURIComponent(c.slug || c.id)}`;
+
+function cards(games) {
+  if (!games.length) return retry('Belum ada produk yang bisa ditampilkan');
+  return `<div class="grid products">${games.map(g => `<a class="card product" href="#/game/${encodeURIComponent(g.slug)}">
+      ${media(gameImages(g), g.cat, g.name)}
+      <span class="body">${g.cat ? `<small class="tag">${esc(g.cat.name)}</small>` : ''}<strong>${esc(g.name)}</strong>
+      <span class="from">Mulai <b>${rp(g.min)}</b></span><span class="stock">Tersedia</span><span class="go">Pilih</span></span></a>`).join('')}</div>`;
 }
 
-function home({ cats, games, packs }) {
-  view.innerHTML = `<section class="hero glass"><div><h1>Your Game. Your Power. Your NOL PAY.</h1>
-    <p>Top up game favorit dengan pengalaman digital yang cepat, praktis, dan nyaman.</p>
-    <form id="find"><input type="search" placeholder="Cari game" aria-label="Cari game"><button class="btn">Cari</button></form></div>${art}</section>
-    ${cats.length ? `<h2>Kategori</h2><div class="chips">${cats.map(c => `<a class="chip" href="#/katalog" data-cat="${esc(c.id)}">${esc(c.name)}</a>`).join('')}</div>` : ''}
-    <h2>Game pilihan</h2>${cards(games.slice(0, 8), packs)}
-    <aside class="promo"><h3>Promo NOL PAY</h3><p>Penawaran resmi akan diumumkan di sini.</p></aside>
-    <h2>Kenapa NOL PAY</h2><div class="perks">${[['Harga jelas','Nominal dan harga terlihat sebelum Anda melanjutkan.'],['Tanpa password game','Cukup ID pemain, akun Anda tetap milik Anda.'],['Status terpisah','Pembayaran dan pengiriman top up dicatat sendiri-sendiri.']].map(([t,d]) => `<div class="card"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
-    <h2>Cara top up</h2><ol class="steps"><li>Pilih game</li><li>Pilih nominal dan isi ID pemain</li><li>Tinjau pesanan</li><li>Bayar</li><li>Pantau status</li></ol>
-    <a class="btn" href="#/katalog">Lihat katalog</a>`;
-  $('#find').onsubmit = e => { e.preventDefault(); pick.q = e.target[0].value; location.hash = '#/katalog'; };
-  view.querySelectorAll('[data-cat]').forEach(x => x.onclick = () => pick.cat = x.dataset.cat);
+const tiles = cats => `<div class="cats">${cats.map(c => `<a class="card cat" href="${catHref(c)}"><span class="ico">${catIcon(c)}</span><strong>${esc(c.name)}</strong><small>${c.total} produk</small></a>`).join('')}</div>`;
+
+function home({ cats, games }) {
+  view.innerHTML = `<section class="hero"><div><h1>Semua produk digital, dalam satu NOL PAY</h1>
+    <p>Cek nominal dan harga dengan jelas sebelum memutuskan.</p>
+    <a class="btn" href="#/katalog">Jelajahi katalog</a></div>
+    <div class="orbit" aria-hidden="true">${(cats.length ? cats.slice(0, 4) : [{ icon: 'game' }, { icon: 'gift' }, { icon: 'phone' }, { icon: 'wallet' }]).map(c => `<span>${catIcon(c)}</span>`).join('')}</div></section>
+    ${cats.length ? `<h2>Kategori</h2>${tiles(cats)}` : ''}
+    <div class="head"><h2>Produk pilihan</h2><a href="#/katalog">Lihat semua</a></div>${cards(games.slice(0, 10))}
+    <h2>Yang perlu Anda tahu</h2><div class="perks">${[['Harga jelas','Nominal dan harga terlihat di setiap produk.'],['Tanpa password akun','Cukup ID tujuan. NOL PAY tidak meminta password atau OTP.'],['Pembayaran belum dibuka','Saat ini NOL PAY baru menampilkan katalog. Belum ada pesanan yang bisa dibuat.']].map(([t,d]) => `<div class="card"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>`;
 }
 
-function catalog({ cats, games, packs }) {
-  view.innerHTML = `<h2>Katalog game</h2><input id="q" type="search" placeholder="Cari game" aria-label="Cari game">
-    <div class="chips">${[{id:'',name:'Semua'}, ...cats].map((c,i) => `<button class="chip ${i?'':'on'}" data-id="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div><div id="list"></div>`;
-  let cat = pick.cat;
-  $('#q').value = pick.q;
-  view.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.dataset.id === cat));
-  pick.q = pick.cat = '';
-  const draw = () => $('#list').innerHTML = cards(games.filter(g => (!cat || g.category_id === cat) && g.name.toLowerCase().includes($('#q').value.trim().toLowerCase())), packs);
-  $('#q').oninput = draw;
-  view.querySelectorAll('.chip').forEach(b => b.onclick = () => {
-    cat = b.dataset.id;
-    view.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
-    draw();
-  });
+function catalog({ cats, games }, slug) {
+  const cat = cats.find(c => (c.slug || c.id) === slug);
+  view.innerHTML = `<h1 class="title">${cat ? esc(cat.name) : 'Katalog produk'}</h1>${cat?.description ? `<p>${esc(cat.description)}</p>` : ''}
+    <div class="filterbar"><input id="q" type="search" placeholder="Cari produk" aria-label="Cari produk di katalog">
+      <select id="sort" aria-label="Urutkan"><option value="">Urutan unggulan</option><option value="price">Harga termurah</option><option value="name">Nama A–Z</option></select></div>
+    ${cats.length ? `<div class="chips"><a class="chip ${cat ? '' : 'on'}" href="#/katalog">Semua</a>${cats.map(c => `<a class="chip ${c === cat ? 'on' : ''}" href="${catHref(c)}">${esc(c.name)}</a>`).join('')}</div>` : ''}
+    <p id="count" class="count" role="status"></p><div id="list"></div>`;
+  $('#q').value = pick.q; pick.q = '';
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase(), by = $('#sort').value;
+    const list = games.filter(g => (!cat || g.category_id === cat.id) && (!q || `${g.name} ${g.publisher ?? ''} ${g.packs.map(p => p.package_name).join(' ')}`.toLowerCase().includes(q)));
+    if (by) list.sort(by === 'price' ? (a, b) => a.min - b.min : (a, b) => a.name.localeCompare(b.name, 'id'));
+    $('#count').textContent = `${list.length} produk`;
+    $('#list').innerHTML = !list.length && games.length ? empty('Tidak ada produk yang cocok dengan pencarian ini.') : cards(list);
+  };
+  $('#q').oninput = draw; $('#sort').onchange = draw;
   draw();
 }
 
-async function detail({ games, packs }, slug, stale) {
+// nama varian (np_game_products) hanya untuk pengelompokan; bila tidak terbaca, nominal tetap tampil tanpa kelompok
+async function variants(gameId) {
+  try {
+    const p = await db.from('np_game_products').select('id,name').eq('game_id', gameId).order('sort_order');
+    if (p.error || !p.data?.length) return null;
+    const k = await db.from('np_game_packages').select('id,game_product_id').in('game_product_id', p.data.map(x => x.id));
+    if (k.error || !k.data?.length) return null;
+    return { names: p.data, of: new Map(k.data.map(x => [x.id, x.game_product_id])) };
+  } catch { return null; }
+}
+
+async function detail({ games }, slug, stale) {
   const g = games.find(x => x.slug === slug);
-  if (!g) return view.innerHTML = empty('Game tidak ditemukan. <a href="#/katalog">Kembali ke katalog</a>');
-  const { data: fields, error } = await db.from('np_game_fields').select('field_key,label,placeholder,field_type,is_required').eq('game_id', g.id).order('sort_order');
+  if (!g) return view.innerHTML = empty('Produk tidak ditemukan. <a href="#/katalog">Kembali ke katalog</a>');
+  const [{ data: fields, error }, v] = await Promise.all([
+    db.from('np_game_fields').select('field_key,label,placeholder,field_type,is_required').eq('game_id', g.id).order('sort_order'), variants(g.id)]);
   if (error) throw error;
   if (stale()) return;
-  const list = packs.filter(p => p.game_id === g.id);
-  view.innerHTML = `<h2>${esc(g.name)}</h2><p>${esc(g.publisher)}</p><p>${esc(g.description)}</p>
-    <h2>Data akun</h2>${fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.')}
-    <h2>Pilih nominal</h2>${list.length ? `<div class="grid">${list.map(p => `<button class="card" aria-pressed="false" data-p="${esc(p.package_id)}">${esc(p.package_name)}<br><span class="price">${rp(p.selling_price)}</span></button>`).join('')}</div>` : empty('Belum ada nominal yang tersedia.')}
-    <h2>Ringkasan</h2><p id="sum">Belum ada nominal dipilih.</p><button class="btn" id="review">Tinjau pesanan</button><div id="check" role="status"></div>`;
+  const list = [...g.packs].sort((a, b) => a.selling_price - b.selling_price);
+  const groups = v ? v.names.map(n => [n.name, list.filter(p => v.of.get(p.package_id) === n.id)]).filter(x => x[1].length) : [];
+  const rest = list.filter(p => !groups.some(x => x[1].includes(p)));
+  if (rest.length) groups.push([groups.length ? 'Lainnya' : '', rest]);
+  const tile = p => `<button class="card pack" aria-pressed="false" data-p="${esc(p.package_id)}"><span>${esc(p.package_name)}</span><b>${rp(p.selling_price)}</b></button>`;
+  view.innerHTML = `<nav class="crumbs" aria-label="Jejak"><a href="#/katalog">Katalog</a>${g.cat ? `<span>/</span><a href="${catHref(g.cat)}">${esc(g.cat.name)}</a>` : ''}<span>/</span><span>${esc(g.name)}</span></nav>
+    <div class="detail">
+      <aside class="card summary"><div id="pic">${media(gameImages(g), g.cat, g.name)}</div>
+        <h1 class="title">${esc(g.name)}</h1>${g.publisher ? `<p>${esc(g.publisher)}</p>` : ''}
+        <div class="tags">${g.cat ? `<small class="tag">${esc(g.cat.name)}</small>` : ''}<span class="stock">Tersedia</span></div>
+        ${g.description ? `<p class="desc">${esc(g.description)}</p>` : ''}
+        <h3>Informasi layanan</h3><p>Harga belum termasuk biaya pembayaran. Pembayaran belum aktif, jadi produk belum bisa dibeli.</p></aside>
+      <div>
+        <h2>Pilih nominal</h2>${groups.map(([name, packs]) => `${name ? `<h3 class="variant">${esc(name)}</h3>` : ''}<div class="grid packs">${packs.map(tile).join('')}</div>`).join('')}
+        <h2>Data tujuan</h2>${fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" data-field type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.')}
+        <div class="card total"><p id="sum">Belum ada nominal dipilih.</p><button class="btn" id="review">Cek ringkasan</button></div><div id="check" role="status"></div>
+      </div></div>`;
   let chosen;
+  const inputs = () => [...view.querySelectorAll('[data-field]')];
   $('#review').onclick = () => {
-    const bad = [...view.querySelectorAll('input')].find(i => !i.checkValidity() || (i.required && !i.value.trim()));
-    if (bad) { bad.focus(); return $('#check').innerHTML = empty('Lengkapi data akun dulu.'); }
+    const bad = inputs().find(i => !i.checkValidity() || (i.required && !i.value.trim()));
+    if (bad) { bad.focus(); return $('#check').innerHTML = empty('Lengkapi data tujuan dulu.'); }
     if (!chosen) return $('#check').innerHTML = empty('Pilih nominal dulu.');
-    $('#check').innerHTML = `<div class="card"><h3>${esc(g.name)}</h3><p>${[...view.querySelectorAll('input')].map(i => `${esc(i.labels[0].textContent)}: ${esc(i.value)}`).join('<br>')}</p><p class="price">${esc(chosen.package_name)}, ${rp(chosen.selling_price)}</p><p>Pembayaran belum aktif. Belum ada pesanan yang dibuat.</p></div>`;
+    $('#check').innerHTML = `<div class="card"><h3>${esc(g.name)}</h3><p>${inputs().map(i => `${esc(i.labels[0].textContent)}: ${esc(i.value)}`).join('<br>')}</p><p class="price">${esc(chosen.package_name)}, ${rp(chosen.selling_price)}</p><p>Pembayaran belum aktif. Belum ada pesanan yang dibuat.</p></div>`;
   };
   view.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
     view.querySelectorAll('[data-p]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
     const p = chosen = list.find(x => x.package_id === b.dataset.p);
     $('#check').innerHTML = '';
     $('#sum').textContent = `${p.package_name}: ${rp(p.selling_price)} (belum termasuk biaya pembayaran)`;
+    // gambar mengikuti varian bila supplier memberi gambar untuk nominal ini
+    $('#pic').innerHTML = media([p.image_url, ...gameImages(g)], g.cat, g.name);
   });
 }
+
+function header({ cats }) {
+  const nav = $('#catnav');
+  nav.hidden = !cats.length;
+  nav.innerHTML = cats.map(c => `<a href="${catHref(c)}">${catIcon(c)}${esc(c.name)}</a>`).join('');
+}
+const closeMenu = () => { $('#drop').hidden = true; $('#burger').setAttribute('aria-expanded', 'false'); };
+$('#burger').onclick = () => { const open = $('#drop').hidden; $('#drop').hidden = !open; $('#burger').setAttribute('aria-expanded', open); };
+addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+document.addEventListener('click', e => { if (!e.target.closest('#burger')) closeMenu(); });
+$('#top-search').onsubmit = e => {
+  e.preventDefault(); pick.q = e.target.q.value; e.target.reset();
+  if (location.hash === '#/katalog') route(); else location.hash = '#/katalog';
+};
 
 let turn = 0;
 async function route() {
   const mine = ++turn, stale = () => mine !== turn;
-  const [, page = '', slug] = location.hash.split('/');
-  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === `#/${page === 'game' ? 'katalog' : page}`));
+  const [, page = '', slug = ''] = location.hash.split('/');
+  closeMenu();
+  document.querySelectorAll('.links a, .drop a').forEach(a => a.classList.toggle('on', a.hash === `#/${page === 'game' ? 'katalog' : page}`));
   view.style.animation = 'none'; view.offsetHeight; view.style.animation = '';
   scrollTo(0, 0);
   if (page === 'admin') return window.npAdmin ? window.npAdmin() : view.innerHTML = empty('Halaman admin gagal dimuat. Muat ulang halaman ini.');
-  if (page === 'bantuan') return view.innerHTML = `<h2>Pusat bantuan</h2><details class="card"><summary>Bagaimana cara top up?</summary><p>Pilih game, pilih nominal, isi ID pemain, lalu tinjau pesanan. Pembayaran belum dibuka.</p></details><details class="card"><summary>Di mana menemukan ID pemain?</summary><p>Umumnya di halaman profil dalam game. Salin persis, termasuk Server ID jika diminta.</p></details><details class="card"><summary>Apakah akun saya aman?</summary><p>NOL PAY tidak meminta password atau kode OTP game. Jangan berikan kepada siapa pun.</p></details><details class="card"><summary>Apa arti status pesanan?</summary><p>Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.</p></details><details class="card"><summary>Bagaimana menghubungi bantuan?</summary><p>Tiket bantuan akan tersedia setelah fitur akun dibuka.</p></details>`;
-  view.innerHTML = '<div class="grid" style="margin-top:32px"><div class="sk"></div><div class="sk"></div></div>';
+  if (page === 'bantuan') return view.innerHTML = `<h2>Pusat bantuan</h2><details class="card"><summary>Bagaimana cara top up?</summary><p>Pilih produk, pilih nominal, isi data tujuan, lalu cek ringkasan. Pembayaran belum dibuka, jadi belum bisa membeli.</p></details><details class="card"><summary>Di mana menemukan ID pemain?</summary><p>Umumnya di halaman profil dalam game. Salin persis, termasuk Server ID jika diminta.</p></details><details class="card"><summary>Apakah akun saya aman?</summary><p>NOL PAY tidak meminta password atau kode OTP game. Jangan berikan kepada siapa pun.</p></details><details class="card"><summary>Apa arti status pesanan?</summary><p>Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.</p></details><details class="card"><summary>Bagaimana menghubungi bantuan?</summary><p>Tiket bantuan akan tersedia setelah fitur akun dibuka.</p></details>`;
+  view.innerHTML = `<div class="grid products loading" role="status" aria-label="Memuat">${'<div class="sk"></div>'.repeat(6)}</div>`;
   try {
     const data = await load(); if (stale()) return;
-    if (page === 'katalog') catalog(data);
-    else if (page === 'game') await detail(data, decodeURIComponent(slug || ''), stale);
+    header(data);
+    if (page === 'katalog') catalog(data, decodeURIComponent(slug));
+    else if (page === 'game') await detail(data, decodeURIComponent(slug), stale);
     else home(data);
   } catch (e) {
     if (stale()) return;
