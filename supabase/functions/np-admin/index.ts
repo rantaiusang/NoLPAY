@@ -43,7 +43,9 @@ async function sync() {
       .map((p: any) => ({ supplier_product_id: old.get(p.sku_code).id, old_cost: old.get(p.sku_code).supplier_cost, new_cost: p.price }));
     if (logs.length) must(await db.from("np_supplier_price_logs").insert(logs));
     total += data.length;
-    cursor = meta.pagination?.has_more ? meta.pagination.next_cursor : "";
+    const next = meta.pagination?.has_more ? meta.pagination.next_cursor : "";
+    if (next && next === cursor) throw new Error("Paginasi Melo tidak maju");
+    cursor = next;
   } while (cursor);
   if (total) must(await db.from("np_supplier_products").update({ supplier_status: "unknown" }).eq("supplier_id", sid).lt("last_synced_at", start));
   return { total };
@@ -56,11 +58,11 @@ async function importSku(id: string) {
     const hit = must(await db.from(table).select("id").match(key).limit(1));
     return hit[0]?.id ?? must(await db.from(table).insert({ ...key, ...row }).select("id").single()).id;
   };
-  const name = sp.game_name_raw ?? "Tanpa nama", type = sp.raw_data.type_name ?? "Top up";
+  const name = sp.game_name_raw ?? "Tanpa nama", type = sp.raw_data?.type_name ?? "Top up";
   const game = await ensure("np_games", { slug: slug(name) }, { name, is_active: false });
-  const prod = await ensure("np_game_products", { slug: slug(name + " " + type) }, { game_id: game, name: type });
-  const pack = await ensure("np_game_packages", { game_product_id: prod, name: sp.package_name_raw }, {});
-  for (const [i, f] of (sp.raw_data.form?.fields ?? []).entries())
+  const prod = await ensure("np_game_products", { slug: slug(name + " " + type) }, { game_id: game, name: type, is_active: false });
+  const pack = await ensure("np_game_packages", { game_product_id: prod, name: sp.package_name_raw }, { is_active: false });
+  for (const [i, f] of (sp.raw_data?.form?.fields ?? []).entries())
     must(await db.from("np_game_fields").upsert({ game_id: game, field_key: f.key, label: f.name, is_required: f.required ?? true, sort_order: i }, { onConflict: "game_id,field_key", ignoreDuplicates: true }));
   must(await db.from("np_package_supplier_map").insert({ package_id: pack, supplier_product_id: id }));
 }
@@ -70,11 +72,13 @@ Deno.serve(async (req) => {
   const reply = (b: unknown, status = 200) => Response.json(b, { status, headers: cors });
   let action = "";
   try {
-    const { data: { user } } = await db.auth.getUser(req.headers.get("authorization")?.replace("Bearer ", "") ?? "");
+    const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!token) return reply({ error: "Silakan masuk" }, 401);
+    const { data: { user } } = await db.auth.getUser(token);
     if (!user) return reply({ error: "Silakan masuk" }, 401);
     const roles = must(await db.from("np_user_roles").select("role").eq("user_id", user.id).in("role", ["admin", "superadmin"]));
-    const profile = must(await db.from("np_profiles").select("account_status").eq("id", user.id).single());
-    if (!roles.length || profile.account_status !== "active") return reply({ error: "Bukan admin" }, 403);
+    const profile = must(await db.from("np_profiles").select("account_status").eq("id", user.id).maybeSingle());
+    if (!roles.length || profile?.account_status !== "active") return reply({ error: "Bukan admin" }, 403);
     const b = await req.json(); action = b.action;
     let out: any = { ok: true };
     if (action === "stats") {
@@ -85,32 +89,37 @@ Deno.serve(async (req) => {
         "Harga jual aktif": await n("np_product_settings", { is_active: true }), "Katalog publik": await n("np_public_catalog") };
       out.last = must(await db.from("np_reconciliation_logs").select("status,details,created_at").eq("reconciliation_type", "melo_sync").order("created_at", { ascending: false }).limit(1))[0] ?? null;
     } else if (action === "list") {
+      const from = Math.max(0, Math.trunc(Number(b.offset) || 0));
       if (b.table === "sku") {
-        let q = db.from("np_supplier_products").select("id,supplier_sku,supplier_product_name,game_name_raw,supplier_cost,supplier_status,np_product_settings(selling_price,is_active),np_package_supplier_map(np_game_packages(name))").order("game_name_raw").limit(50);
+        let q = db.from("np_supplier_products").select("id,supplier_sku,supplier_product_name,game_name_raw,supplier_cost,supplier_status,np_product_settings(selling_price,is_active),np_package_supplier_map(np_game_packages(name))").order("game_name_raw").order("id").range(from, from + 49);
         const s = String(b.q ?? "").replace(/[^\w ]/g, "");
-        if (s) q = q.or(`supplier_product_name.ilike.%${s}%,game_name_raw.ilike.%${s}%`);
+        if (s) q = q.or(`supplier_product_name.ilike.%${s}%,game_name_raw.ilike.%${s}%,supplier_sku.ilike.%${s}%`);
         out = must(await q);
       } else {
         if (!COLS[b.table]) throw new Error("Tabel ditolak");
-        let q = db.from(b.table).select("id," + COLS[b.table]).order("name").limit(200);
+        let q = db.from(b.table).select("id," + COLS[b.table]).order("name").order("id").range(from, from + 199);
         if (b.q) q = q.ilike("name", `%${b.q}%`);
         out = must(await q);
       }
     } else if (action === "save") {
       if (!COLS[b.table]) throw new Error("Tabel ditolak");
       const row = Object.fromEntries(Object.entries(b.row).filter(([k]) => COLS[b.table].split(",").includes(k)));
+      if (COLS[b.table].split(",").includes("slug") && !row.slug && row.name) row.slug = slug(String(row.name));
       if (b.id) must(await db.from(b.table).update(row).eq("id", b.id));
       else { if (b.table === "np_suppliers") throw new Error("Supplier dibuat lewat sinkronisasi"); must(await db.from(b.table).insert(row)); }
     } else if (action === "price") {
       const sp = must(await db.from("np_supplier_products").select("supplier_cost").eq("id", b.id).single());
       const price = b.price === "" ? null : Number(b.price);
+      if (price !== null && !(Number.isFinite(price) && price >= 0)) throw new Error("Harga jual harus berupa angka, tanpa titik atau koma");
       if (b.active && !(price! > 0 && price! >= +sp.supplier_cost)) throw new Error("Harga jual harus di atas 0 dan tidak di bawah modal");
       must(await db.from("np_product_settings").upsert({ supplier_product_id: b.id, selling_price: price, is_active: !!b.active, updated_by: user.id }, { onConflict: "supplier_product_id" }));
     } else if (action === "import") await importSku(b.id);
     else if (action === "unmap") must(await db.from("np_package_supplier_map").delete().eq("supplier_product_id", b.id));
     else if (action === "map") {
-      must(await db.from("np_package_supplier_map").delete().eq("supplier_product_id", b.id));
-      must(await db.from("np_package_supplier_map").insert({ supplier_product_id: b.id, package_id: b.package_id }));
+      if (!b.package_id) throw new Error("Pilih nominal dulu");
+      const old = must(await db.from("np_package_supplier_map").select("id").eq("supplier_product_id", b.id).limit(1))[0];
+      must(old ? await db.from("np_package_supplier_map").update({ package_id: b.package_id }).eq("id", old.id)
+        : await db.from("np_package_supplier_map").insert({ supplier_product_id: b.id, package_id: b.package_id }));
     } else if (action === "check") out = (await melo("/profile")).data;
     else if (action === "balance") {
       out = (await melo("/profile/balance")).data;
@@ -120,7 +129,7 @@ Deno.serve(async (req) => {
       must(await db.from("np_reconciliation_logs").insert({ reconciliation_type: "melo_sync", status: "success", details: out }));
     } else throw new Error("Aksi tidak dikenal");
     if (!["stats", "list", "check"].includes(action))
-      must(await db.from("np_admin_logs").insert({ admin_id: user.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? null }));
+      must(await db.from("np_admin_logs").insert({ admin_id: user.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : null) }));
     return reply(out);
   } catch (e) {
     const message = (e as Error).message;
