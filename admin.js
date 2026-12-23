@@ -12,11 +12,11 @@ const ICONS = {
 const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 // [judul kelompok, ikon, [kunci halaman, label, keterangan]]
 const MENU = [
-  ['Dashboard', 'home', [['stats', 'Dashboard']]],
+  ['Overview', 'home', [['stats', 'Overview']]],
   ['Katalog', 'game', [['np_game_categories', 'Kategori'], ['classify', 'Klasifikasi', 'Kategori & gambar produk'], ['np_games', 'Game & Produk'], ['np_game_products', 'Jenis layanan / varian'], ['np_game_packages', 'Paket & Nominal'], ['public', 'Katalog Publik']]],
   ['Supplier', 'truck', [['np_suppliers', 'Supplier'], ['melo', 'Sinkronisasi SKU', 'Melo H2H'], ['sku', 'Daftar SKU supplier'], ['meta', 'Klasifikasi SKU'], ['notif', 'Notifikasi harga'], ['analysis', 'Analisis Harga & Kompetitor'], ['work', 'Pemetaan Produk', 'Cocokkan, aktifkan, publikasikan'], ['work:unmapped', 'Belum dipetakan'], ['work:ready', 'Siap dipublikasikan']]],
   ['Harga', 'tag', [['np_price_rules', 'Aturan Harga'], ['price', 'Harga Jual']]],
-  ['Riwayat & Monitoring', 'clock', [['logs', 'Riwayat & Monitoring']]],
+  ['Log aktivitas', 'clock', [['logs', 'Log aktivitas']]],
   ['Pengaturan', 'user', [['account', 'Akun admin']]]
 ];
 const TITLES = Object.fromEntries(MENU.flatMap(g => g[2].map(([k, label]) => [k, label])));
@@ -28,7 +28,7 @@ function ask(text) {
   return new Promise(done => {
     const d = document.createElement('dialog');
     d.innerHTML = `<form method="dialog"><h3>Konfirmasi</h3><p>${esc(text)}</p><div class="actions"><button class="chip" value="">Batal</button><button class="btn" value="ok">Lanjutkan</button></div></form>`;
-    document.body.append(d); d.onclose = () => { d.remove(); done(d.returnValue === 'ok'); }; d.showModal();
+    document.body.append(d); d.onclose = () => { setTimeout(() => d.remove(), 220); done(d.returnValue === 'ok'); }; d.showModal();
   });
 }
 const LABELS = { icon:'Ikon kategori', name:'Nama', slug:'Slug (kosongkan untuk otomatis)', category_id:'Kategori', publisher:'Publisher', logo_url:'URL logo', banner_url:'URL banner', description:'Deskripsi', sort_order:'Urutan', game_id:'Game', product_type:'Tipe produk', game_product_id:'Produk', nominal_value:'Nilai nominal', nominal_unit:'Satuan', display_order:'Urutan', package_id:'Nominal tujuan', selling_price:'Harga khusus (Rp, kosongkan untuk ikut aturan)', target:'Berlaku untuk', fixed_margin:'Margin tetap (Rp)', margin_percent:'Markup dari modal (%)', min_margin:'Untung minimal (Rp)' };
@@ -88,7 +88,7 @@ async function modal(title, fields, row, save) {
   d.innerHTML = `<form method="dialog"><h3>${title}</h3>${inputs.join('')}<p><button class="btn" value="ok">Simpan</button> <button class="chip" value="">Batal</button></p></form>`;
   document.body.append(d); d.showModal();
   d.querySelectorAll('[data-url]').forEach(i => i.onchange = () => i.parentElement.nextElementSibling.innerHTML = media([i.value], null, 'Pratinjau'));
-  d.onclose = () => { d.remove(); if (d.returnValue !== 'ok') return;
+  d.onclose = () => { setTimeout(() => d.remove(), 220); if (d.returnValue !== 'ok') return;
     const out = {}; for (const k of fields) { const el = d.querySelector(`[name="${k}"]`); out[k] = el.type === 'checkbox' ? el.checked : (el.value.trim() === '' ? (k.includes('order') ? 0 : null) : el.value.trim()); }
     run(async () => { await save(out); toast('Tersimpan'); draw(); }); };
 }
@@ -115,8 +115,12 @@ async function syncAll() {
 
 // ---- Kelola SKU: cocokkan, harga, aktifkan, publikasikan dalam satu tampilan ----
 const W = { q:'', supplier:'', game:'', category:'', status:'', offset:0 };
-// status dari server menjadi [warna, teks]
-const STATUS = { unmapped:['y','Belum tampil'], noprice:['y','Harga belum diatur'], below:['r','Di bawah modal'], ready:['y','Siap, belum aktif'], active:['y','Aktif, belum tampil'], published:['g','Sudah tampil di katalog'], unavailable:['n','Tidak tampil'] };
+// empat status dibedakan: supplier, pengaturan SKU, mapping, dan katalog publik
+function statusCell(r) {
+  const row = (label, tone, text) => `<span><em>${label}</em>${badge(tone, text)}</span>`;
+  const shown = r.status === 'published' && !r.reasons?.length;
+  return `<div class="tags">${row('Supplier', r.available ? 'g' : 'n', r.available ? 'Available' : 'Unavailable')}${row('Produk', r.is_active ? 'g' : 'n', r.is_active ? 'Aktif' : 'Nonaktif')}${row('Mapping', r.package_id ? 'g' : 'y', r.package_id ? 'Sudah dipetakan' : 'Belum dipetakan')}${r.effective_price > 0 ? (r.status === 'below' ? row('Harga', 'r', 'Di bawah modal') : '') : row('Harga', 'y', 'Belum ada harga')}${row('Katalog', shown ? 'g' : 'y', shown ? 'Tampil' : 'Tidak tampil')}</div>${r.reasons?.length ? `<small>${esc(r.reasons.join(' · '))}</small>` : ''}`;
+}
 const FILTERS = [['Pemetaan', [['unmapped','Belum dipetakan'], ['mapped','Sudah dipetakan'], ['match','Saran cocok'], ['check','Saran perlu dicek']]],
   ['Harga', [['noprice','Harga belum diatur'], ['below','Di bawah modal']]],
   ['Publikasi', [['ready','Siap ditampilkan'], ['published','Sudah tampil di katalog']]],
@@ -131,7 +135,7 @@ async function globalRule() {
 function mapDialog(r, done) {
   const d = document.createElement('dialog');
   d.innerHTML = `<h3>Petakan ${esc(r.supplier_sku)}</h3><p>${esc(r.game)}: ${esc(r.name)}</p><input type="search" aria-label="Cari nominal" placeholder="Game dan nominal, lalu Enter"><select size="8" aria-label="Nominal"></select><p><button class="btn">Simpan</button> <button class="chip">Batal</button></p>`;
-  document.body.append(d); d.showModal(); d.onclose = () => d.remove();
+  document.body.append(d); d.showModal(); d.onclose = () => setTimeout(() => d.remove(), 220);
   const q = d.querySelector('input'), list = d.querySelector('select'), [ok, cancel] = d.querySelectorAll('button');
   const find = () => run(async () => { list.innerHTML = (await call('package_search', { q: q.value })).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('') || '<option value="">Tidak ada nominal yang cocok</option>'; });
   q.value = r.game; q.onkeydown = e => { if (e.key === 'Enter') find(); }; find();
@@ -332,7 +336,7 @@ async function workspace(box) {
         <td data-l="Modal supplier">${rp(r.supplier_cost)}</td>
         <td data-l="Harga jual">${price == null ? '-' : rp(price)}<small>${price == null ? 'belum diatur' : esc(SOURCE[r.price_source] ?? '')}</small><button class="chip mini" data-i="${i}" data-a="price">Atur</button></td>
         <td data-l="Margin">${r.margin == null ? '-' : `${rp(r.margin)}<small>${r.margin_percent ?? 0}%</small>`}</td>
-        <td data-l="Status"><div class="tags">${r.available ? badge('g', 'Tersedia') : badge('n', 'Tidak tersedia')}${mapped ? badge('g', 'Sudah dipetakan') : badge('y', 'Belum dipetakan')}${badge(...STATUS[r.status === 'published' && r.reasons?.length ? 'active' : r.status])}</div>${r.reasons?.length ? `<small>${esc(r.reasons.join(' · '))}</small>` : ''}</td></tr>`;
+        <td data-l="Status">${statusCell(r)}</td></tr>`;
     }).join('')}</tbody></table></div>`;
     showMedia($('#rows'), rows.map(r => r.supplier_product_id));
     if ($('#page')) $('#page').onchange = e => $('#rows').querySelectorAll('[data-c]').forEach(c => c.checked = e.target.checked);
