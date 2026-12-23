@@ -91,19 +91,18 @@ function cards(games) {
   return `<div class="grid products">${games.map(g => `<a class="card product" href="#/game/${encodeURIComponent(g.slug)}">
       ${media(gameImages(g), g.cat, g.name)}
       <span class="body">${g.cat ? `<small class="tag">${esc(g.cat.name)}</small>` : ''}<strong>${esc(g.name)}</strong>
-      <span class="from">Mulai <b>${rp(g.min)}</b></span><span class="stock">Tersedia</span><span class="go">Pilih</span></span></a>`).join('')}</div>`;
+      <span class="from">Mulai <b>${rp(g.min)}</b></span><span class="stock">Tersedia</span></span></a>`).join('')}</div>`;
 }
 
-const tiles = cats => `<div class="cats">${cats.map(c => `<a class="card cat" href="${catHref(c)}"><span class="ico">${catIcon(c)}</span><strong>${esc(c.name)}</strong><small>${c.total} produk</small></a>`).join('')}</div>`;
+const tiles = cats => `<div class="cats">${cats.map(c => `<a class="card cat" href="${catHref(c)}"><span class="ico">${catIcon(c)}</span><strong>${esc(c.name)}</strong></a>`).join('')}</div>`;
 
 function home({ cats, games }) {
-  view.innerHTML = `<section class="hero"><div><h1>Semua produk digital, dalam satu NOL PAY</h1>
-    <p>Cek nominal dan harga dengan jelas sebelum memutuskan.</p>
-    <a class="btn" href="#/katalog">Jelajahi katalog</a></div>
-    <div class="orbit" aria-hidden="true">${(cats.length ? cats.slice(0, 4) : [{ icon: 'game' }, { icon: 'gift' }, { icon: 'phone' }, { icon: 'wallet' }]).map(c => `<span>${catIcon(c)}</span>`).join('')}</div></section>
+  view.innerHTML = `<section class="hero"><h1>Produk digital, dalam satu NOL PAY</h1>
+    <p>Cari produk, pilih nominal, dan lihat harganya dengan jelas.</p>
+    <form class="herosearch" id="hero-search" role="search"><input type="search" name="q" placeholder="Cari pulsa, game, voucher" aria-label="Cari produk"><button class="btn">Cari</button></form></section>
     ${cats.length ? `<h2>Kategori</h2>${tiles(cats)}` : ''}
-    <div class="head"><h2>Produk pilihan</h2><a href="#/katalog">Lihat semua</a></div>${cards(games.slice(0, 10))}
-    <h2>Yang perlu Anda tahu</h2><div class="perks">${[['Harga jelas','Nominal dan harga terlihat di setiap produk.'],['Tanpa password akun','Cukup ID tujuan. NOL PAY tidak meminta password atau OTP.'],['Pembayaran belum dibuka','Saat ini NOL PAY baru menampilkan katalog. Belum ada pesanan yang bisa dibuat.']].map(([t,d]) => `<div class="card"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>`;
+    <div class="head"><h2>Produk pilihan</h2><a href="#/katalog">Lihat semua</a></div>${cards(games.slice(0, 4))}`;
+  $('#hero-search').onsubmit = search;
 }
 
 function catalog({ cats, games }, slug) {
@@ -178,35 +177,34 @@ async function detail({ games }, slug, stale) {
   });
 }
 
-function header({ cats }) {
-  const nav = $('#catnav');
-  nav.hidden = !cats.length;
-  nav.innerHTML = cats.map(c => `<a href="${catHref(c)}">${catIcon(c)}${esc(c.name)}</a>`).join('');
-}
-const closeMenu = () => { $('#drop').hidden = true; $('#burger').setAttribute('aria-expanded', 'false'); };
-$('#burger').onclick = () => { const open = $('#drop').hidden; $('#drop').hidden = !open; $('#burger').setAttribute('aria-expanded', open); };
-addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
-document.addEventListener('click', e => { if (!e.target.closest('#burger')) closeMenu(); });
-$('#top-search').onsubmit = e => {
+// pencarian dari beranda atau navbar diteruskan ke katalog
+function search(e) {
   e.preventDefault(); pick.q = e.target.q.value; e.target.reset();
   if (location.hash === '#/katalog') route(); else location.hash = '#/katalog';
-};
+}
+$('#top-search').onsubmit = search;
+
+// belum ada mekanisme pesanan atau pembayaran: jangan menampilkan transaksi apa pun
+const transactions = `<div class="narrow-page"><h1 class="title">Transaksi</h1><div class="empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg><h3>Belum ada transaksi</h3><p>Pembayaran belum dibuka, jadi belum ada pesanan yang bisa dipantau.</p><a class="btn" href="#/katalog">Lihat katalog</a></div></div>`;
 
 let turn = 0;
 async function route() {
   const mine = ++turn, stale = () => mine !== turn;
   const [, page = '', slug = ''] = location.hash.split('/');
-  closeMenu();
-  document.querySelectorAll('.links a, .drop a').forEach(a => a.classList.toggle('on', a.hash === `#/${page === 'game' ? 'katalog' : page}`));
+  document.body.classList.toggle('is-home', !page);
+  document.querySelectorAll('.links a, .tabbar a').forEach(a => {
+    const on = a.hash === `#/${page === 'game' ? 'katalog' : page}`;
+    a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  });
   view.style.animation = 'none'; view.offsetHeight; view.style.animation = '';
   scrollTo(0, 0);
   if (page === 'admin') cache = null; // perubahan admin harus terbaca saat kembali ke katalog
   if (page === 'admin') return window.npAdmin ? window.npAdmin() : view.innerHTML = empty('Halaman admin gagal dimuat. Muat ulang halaman ini.');
-  if (page === 'bantuan') return view.innerHTML = `<h2>Pusat bantuan</h2><details class="card"><summary>Bagaimana cara top up?</summary><p>Pilih produk, pilih nominal, isi data tujuan, lalu cek ringkasan. Pembayaran belum dibuka, jadi belum bisa membeli.</p></details><details class="card"><summary>Di mana menemukan ID pemain?</summary><p>Umumnya di halaman profil dalam game. Salin persis, termasuk Server ID jika diminta.</p></details><details class="card"><summary>Apakah akun saya aman?</summary><p>NOL PAY tidak meminta password atau kode OTP game. Jangan berikan kepada siapa pun.</p></details><details class="card"><summary>Apa arti status pesanan?</summary><p>Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.</p></details><details class="card"><summary>Bagaimana menghubungi bantuan?</summary><p>Tiket bantuan akan tersedia setelah fitur akun dibuka.</p></details>`;
+  if (page === 'transaksi') return view.innerHTML = transactions;
+  if (page === 'bantuan') return view.innerHTML = `<div class="narrow-page"><h1 class="title">Pusat bantuan</h1><details class="card"><summary>Bagaimana cara top up?</summary><p>Pilih produk, pilih nominal, isi data tujuan, lalu cek ringkasan. Pembayaran belum dibuka, jadi belum bisa membeli.</p></details><details class="card"><summary>Di mana menemukan ID pemain?</summary><p>Umumnya di halaman profil dalam game. Salin persis, termasuk Server ID jika diminta.</p></details><details class="card"><summary>Apakah akun saya aman?</summary><p>NOL PAY tidak meminta password atau kode OTP game. Jangan berikan kepada siapa pun.</p></details><details class="card"><summary>Apa arti status pesanan?</summary><p>Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.</p></details><details class="card"><summary>Bagaimana menghubungi bantuan?</summary><p>Tiket bantuan akan tersedia setelah fitur akun dibuka.</p></details></div>`;
   view.innerHTML = `<div class="grid products loading" role="status" aria-label="Memuat">${'<div class="sk"></div>'.repeat(6)}</div>`;
   try {
     const data = await load(); if (stale()) return;
-    header(data);
     if (page === 'katalog') catalog(data, decodeURIComponent(slug));
     else if (page === 'game') await detail(data, decodeURIComponent(slug), stale);
     else home(data);
