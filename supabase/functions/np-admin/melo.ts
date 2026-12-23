@@ -62,9 +62,11 @@ export async function syncCatalog(db: any, resume: { cursor?: unknown; started?:
     step("baca SKU lama", await db.from("np_supplier_products").select("id,supplier_sku,supplier_cost").eq("supplier_id", sid).in("supplier_sku", skus.slice(i, i + 200)))
       .forEach((r: any) => old.set(r.supplier_sku, r));
   // hanya kolom data supplier; mapping, harga jual, dan status aktif tidak disentuh
-  const rows = [...items.values()].map(({ p, brand, form }) => ({
+  // harga kosong/tidak valid: pakai harga lama; SKU baru tanpa harga valid dilewati
+  const cost = (p: any) => Number(p.price) > 0 ? Number(p.price) : old.get(p.sku_code)?.supplier_cost;
+  const rows = [...items.values()].filter(({ p }) => cost(p) != null).map(({ p, brand, form }) => ({
     supplier_id: sid, supplier_sku: p.sku_code, supplier_product_name: p.name, package_name_raw: p.name,
-    game_name_raw: brand?.name ?? p.category_name, supplier_cost: p.price, currency: "IDR", // harga Melo dalam MC/IDR
+    game_name_raw: brand?.name ?? p.category_name, supplier_cost: cost(p), currency: "IDR", // harga Melo dalam MC/IDR
     supplier_status: p.status === "active" ? "available" : "unavailable",
     raw_data: { ...p, brand_info: brand ?? null, form }, last_synced_at: now,
   }));
