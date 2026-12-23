@@ -10,6 +10,23 @@ const COLS: Record<string,string> = {
   np_suppliers: "name,is_active",
   np_price_rules: "name,applies_to,target_id,fixed_margin,margin_percent,min_margin,is_active",
 };
+// kolom tambahan dari migrasi 20261224000000; fungsi tetap jalan bila migrasi belum dijalankan
+const EXTRA: Record<string,string[]> = { np_game_categories: ["icon", "description"] };
+const columns = async (db: any, table: string) => {
+  const base = COLS[table], extra = EXTRA[table];
+  if (!extra) return base;
+  const r = await db.from(table).select(extra.join(",")).limit(1);
+  if (!r.error) return base + "," + extra.join(",");
+  if (r.error.code === "42703" || r.error.code === "PGRST204") return base;
+  throw new Error(r.error.message);
+};
+// URL gambar yang benar-benar ada di data mentah supplier; tidak diubah
+function imagesOf(value: any, key = "", depth = 0, out: string[] = []): string[] {
+  if (typeof value === "string") { if (/image|img|logo|icon|thumb|banner|picture|cover/i.test(key) && /^https?:\/\//i.test(value)) out.push(value); }
+  else if (value && typeof value === "object" && depth < 3)
+    for (const [k, v] of Object.entries(value)) if (k !== "form") imagesOf(v, Array.isArray(value) ? key : `${key}.${k}`, depth + 1, out);
+  return out;
+}
 const must = (r: any) => { if (r.error) throw new Error(r.error.message); return r.data; };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || crypto.randomUUID().slice(0, 8);
 
@@ -84,6 +101,7 @@ Deno.serve(async (req) => {
       out = { "Total game": await n("np_games"), "Game aktif": await n("np_games", { is_active: true }), "Produk aktif": await n("np_game_products", { is_active: true }),
         "Paket nominal": await n("np_game_packages"), "Supplier aktif": await n("np_suppliers", { is_active: true }),
         "SKU tersedia": await n("np_supplier_products", { supplier_status: "available" }), "Mapping SKU": await n("np_package_supplier_map"),
+        "Produk tanpa kategori": await (async () => { const r = await db.from("np_games").select("*", { count: "exact", head: true }).is("category_id", null); must(r); return r.count; })(),
         "Harga jual aktif": await n("np_product_settings", { is_active: true }), "Katalog publik": await n("np_public_catalog") };
       try {
         const s = await rpc("np_sku_summary");
@@ -91,6 +109,36 @@ Deno.serve(async (req) => {
           "SKU siap dijual": s.ready, "SKU dipublikasikan": s.published, "SKU di bawah modal": s.below, "Katalog publik": s.catalog });
       } catch (e) { console.error(e); out["Ringkasan SKU"] = "migrasi belum dijalankan"; }
       out.last = must(await db.from("np_reconciliation_logs").select("status,details,created_at").eq("reconciliation_type", "melo_sync").order("created_at", { ascending: false }).limit(1))[0] ?? null;
+    } else if (action === "media") {
+      const ids = Array.isArray(b.ids) ? b.ids.slice(0, 200) : [];
+      const rows = ids.length ? must(await db.from("np_supplier_products").select("id,raw_data").in("id", ids)) : [];
+      out = Object.fromEntries(rows.map((r: any) => [r.id, [...new Set(imagesOf(r.raw_data))].slice(0, 4)]));
+    } else if (action === "classify") {
+      // baca bertahap: game beserta kategori dan gambar dari SKU supplier yang sudah dipetakan
+      const all = async (table: string, cols: string) => {
+        const rows: any[] = [];
+        for (;;) {
+          const page = must(await db.from(table).select(cols).order("id").range(rows.length, rows.length + 999));
+          if (!page.length) return rows;
+          rows.push(...page);
+        }
+      };
+      const [games, prods, packs, maps, sps] = [await all("np_games", "id,name,category_id,logo_url,banner_url,is_active"),
+        await all("np_game_products", "id,game_id"), await all("np_game_packages", "id,game_product_id"),
+        await all("np_package_supplier_map", "id,package_id,supplier_product_id"), await all("np_supplier_products", "id,raw_data")];
+      const gameOfProd = new Map(prods.map((p) => [p.id, p.game_id])), gameOfPack = new Map(packs.map((p) => [p.id, gameOfProd.get(p.game_product_id)]));
+      const raw = new Map(sps.map((s) => [s.id, s.raw_data])), info = new Map<string, { c: Set<string>; i: Set<string> }>();
+      for (const m of maps) {
+        const g = gameOfPack.get(m.package_id), r = raw.get(m.supplier_product_id);
+        if (!g || !r) continue;
+        const x = info.get(g) ?? { c: new Set<string>(), i: new Set<string>() }; info.set(g, x);
+        if (r.category_name) x.c.add(String(r.category_name));
+        imagesOf(r).forEach((u) => x.i.add(u));
+      }
+      out = games.map((g) => ({ ...g, supplier_categories: [...(info.get(g.id)?.c ?? [])].slice(0, 3), images: [...(info.get(g.id)?.i ?? [])].slice(0, 6) }));
+    } else if (action === "logs") {
+      out = { logs: must(await db.from("np_reconciliation_logs").select("reconciliation_type,status,details,created_at").order("created_at", { ascending: false }).limit(30)),
+        audit: must(await db.from("np_admin_audit").select("action,target_table,created_at").order("created_at", { ascending: false }).limit(30)) };
     } else if (action === "sku_summary") {
       out = await rpc("np_sku_summary");
     } else if (action === "sku_filters") {
@@ -118,13 +166,15 @@ Deno.serve(async (req) => {
         out = must(await q);
       } else {
         if (!COLS[b.table]) throw new Error("Tabel ditolak");
-        let q = db.from(b.table).select("id," + COLS[b.table]).order("name").order("id").range(from, from + 199);
+        let q = db.from(b.table).select("id," + await columns(db, b.table)).order("name").order("id").range(from, from + 199);
         if (b.q) q = q.ilike("name", `%${b.q}%`);
         out = must(await q);
       }
     } else if (action === "save") {
       if (!COLS[b.table]) throw new Error("Tabel ditolak");
-      const row = Object.fromEntries(Object.entries(b.row).filter(([k]) => COLS[b.table].split(",").includes(k)));
+      const cols = (await columns(db, b.table)).split(",");
+      if ((EXTRA[b.table] ?? []).some((k) => !cols.includes(k) && b.row[k])) throw new Error("Kolom ikon/deskripsi belum ada. Jalankan migrasi 20261224000000 atau kosongkan isiannya.");
+      const row = Object.fromEntries(Object.entries(b.row).filter(([k]) => cols.includes(k)));
       if (COLS[b.table].split(",").includes("slug") && !row.slug && row.name) row.slug = slug(String(row.name));
       if (b.table === "np_price_rules") priceRule(row, String(b.row.target ?? ""));
       if (b.id) must(await db.from(b.table).update(row).eq("id", b.id));
@@ -172,7 +222,7 @@ Deno.serve(async (req) => {
       out = await syncCatalog(db, b);
       if (out.done) await logMelo("melo_sync", "success", { total: out.total, lengkap: out.lengkap });
     } else throw new Error("Aksi tidak dikenal");
-    if (!["stats", "list", "check", "sku_summary", "sku_filters", "workspace", "package_search"].includes(action) && out.done !== false)
+    if (!["stats", "list", "check", "sku_summary", "sku_filters", "workspace", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
       must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : action === "bulk" ? { game_id: b.game_id, active: !!b.active } : null) }));
     return reply(out);
   } catch (e) {
