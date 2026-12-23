@@ -49,6 +49,14 @@ async function publicRows() {
     if (!data.length) break;
     all.push(...data);
   }
+  // thumbnail brand; bila view belum dimigrasi, katalog tetap tampil
+  const thumbs = new Map();
+  for (let from = 0; ; ) {
+    const { data, error } = await db.from('np_public_thumbnails').select('package_id,thumbnail_url').order('package_id').range(from, from + 999);
+    if (error || !data.length) break;
+    data.forEach(t => thumbs.set(t.package_id, t.thumbnail_url)); from += data.length;
+  }
+  all.forEach(r => r.image_url ||= thumbs.get(r.package_id));
   const seen = new Set();
   return all.filter(r => !seen.has(r.package_id) && seen.add(r.package_id)).sort((a, b) => a.priority - b.priority || a.selling_price - b.selling_price);
 }
