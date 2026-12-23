@@ -6,10 +6,6 @@ const rp = n => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',m
 // nama nominal apa adanya dari katalog, hanya kata "Diamond(s)" yang dimiringkan
 const packName = n => esc(n).replace(/diamonds?/gi, '<i>$&</i>');
 // ringkasan nominal di kartu: jumlah yang didapat beserta harganya, termurah dulu
-function priceList(packs) {
-  const list = [...packs].sort((a, b) => a.selling_price - b.selling_price), more = list.length - 4;
-  return `<span class="pricelist">${list.slice(0, 4).map(p => `<span><span>${packName(p.package_name)}</span><b>${rp(p.selling_price)}</b></span>`).join('')}${more > 0 ? `<small>${more} nominal lainnya</small>` : ''}</span>`;
-}
 const empty = t => `<div class="empty">${t}</div>`;
 const retry = t => empty(`<h3>${t}</h3><p>Daftar ini terisi otomatis setelah produk dipublikasikan.</p><button class="btn" data-retry>Coba lagi</button>`);
 
@@ -97,8 +93,7 @@ function cards(games) {
   if (!games.length) return retry('Belum ada produk yang bisa ditampilkan');
   return `<div class="grid products">${games.map(g => `<a class="card product" href="#/game/${encodeURIComponent(g.slug)}">
       ${media(gameImages(g), g.cat, g.name)}
-      <span class="body">${g.cat ? `<small class="tag">${esc(g.cat.name)}</small>` : ''}<strong>${esc(g.name)}</strong>
-      ${priceList(g.packs)}<span class="stock">Tersedia</span></span></a>`).join('')}</div>`;
+      <strong>${esc(g.name)}</strong></a>`).join('')}</div>`;
 }
 
 const tiles = cats => `<div class="cats">${cats.map(c => `<a class="card cat" href="${catHref(c)}"><span class="ico">${catIcon(c)}</span><strong>${esc(c.name)}</strong></a>`).join('')}</div>`;
