@@ -14,7 +14,7 @@ const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON
 const MENU = [
   ['Dashboard', 'home', [['stats', 'Dashboard']]],
   ['Katalog', 'game', [['np_game_categories', 'Kategori'], ['classify', 'Klasifikasi', 'Kategori & gambar produk'], ['np_games', 'Game & Produk'], ['np_game_products', 'Jenis layanan / varian'], ['np_game_packages', 'Paket & Nominal'], ['public', 'Katalog Publik']]],
-  ['Supplier', 'truck', [['np_suppliers', 'Supplier'], ['melo', 'Sinkronisasi SKU', 'Melo H2H'], ['sku', 'Daftar SKU supplier'], ['work', 'Pemetaan Produk', 'Cocokkan, aktifkan, publikasikan'], ['work:unmapped', 'Belum dipetakan'], ['work:ready', 'Siap dipublikasikan']]],
+  ['Supplier', 'truck', [['np_suppliers', 'Supplier'], ['melo', 'Sinkronisasi SKU', 'Melo H2H'], ['sku', 'Daftar SKU supplier'], ['meta', 'Klasifikasi SKU'], ['work', 'Pemetaan Produk', 'Cocokkan, aktifkan, publikasikan'], ['work:unmapped', 'Belum dipetakan'], ['work:ready', 'Siap dipublikasikan']]],
   ['Harga', 'tag', [['np_price_rules', 'Aturan Harga'], ['price', 'Harga Jual']]],
   ['Riwayat & Monitoring', 'clock', [['logs', 'Riwayat & Monitoring']]],
   ['Pengaturan', 'user', [['account', 'Akun admin']]]
@@ -139,6 +139,41 @@ function mapDialog(r, done) {
   ok.onclick = () => run(async () => { if (!list.value) throw new Error('Pilih nominal dulu'); await call('map', { id: r.supplier_product_id, package_id: list.value }); d.close(); toast('Mapping disimpan'); await done(); }, ok);
 }
 
+async function metaPage(box) {
+  const CATS = { game: 'Game', pulsa_data: 'Pulsa & Data', gift_card: 'Gift Card', ewallet: 'E-Wallet', pln: 'PLN', sosmed: 'Sosial Media', langganan: 'Langganan Digital', lainnya: 'Lainnya' };
+  const opts = o => Object.entries(o).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  const { suppliers } = await call('sku_filters');
+  box.innerHTML = `<div class="actions"><input name="q" placeholder="Cari nama / SKU"><input name="brand" placeholder="Brand (nama persis)">
+    <select name="category"><option value="">Semua kategori</option>${opts(CATS)}</select>
+    <select name="status"><option value="">Semua status</option>${opts({ review: 'Perlu ditinjau', auto: 'Otomatis', approved: 'Disetujui' })}</select>
+    <select name="supplier"><option value="">Semua supplier</option>${suppliers.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></div>
+    <div class="actions"><label><input type="checkbox" id="all"> Pilih halaman ini</label><select id="to"><option value="">Kategori tetap</option>${opts(CATS)}</select>
+    <button class="chip" id="ok">Setujui terpilih</button><button class="chip" id="prev">‹</button><span id="info"></span><button class="chip" id="next">›</button></div><div id="list"></div>`;
+  const $ = s => box.querySelector(s); let offset = 0, seq = 0;
+  const load = async () => {
+    const mine = ++seq, f = Object.fromEntries([...box.querySelectorAll('[name]')].map(e => [e.name, e.value.trim()]));
+    $('#list').textContent = 'Memuat…'; $('#all').checked = false;
+    try {
+      const r = await call('meta_list', { ...f, offset }); if (mine !== seq) return;
+      $('#info').textContent = `${r.total ? offset + 1 : 0}–${offset + r.rows.length} dari ${num(r.total)}`;
+      $('#prev').disabled = !offset; $('#next').disabled = offset + 50 >= r.total;
+      $('#list').innerHTML = r.rows.map(x => `<label style="display:flex;gap:.6rem;align-items:center;padding:.5rem 0">
+        <input type="checkbox" value="${esc(x.supplier_product_id)}">
+        ${x.thumbnail_url ? `<img src="${esc(x.thumbnail_url)}" width="40" height="40" loading="lazy" alt="">` : `<span style="width:40px">—</span>`}
+        <span><b>${esc(x.name)}</b><br><small>${esc(x.brand)} · ${esc(x.sku)} · ${esc(x.supplier)} · Rp${num(+x.cost)} · ${CATS[x.category]} · ${x.status === 'review' ? 'perlu ditinjau' : x.status === 'auto' ? 'otomatis' : 'disetujui'}</small></span></label>`).join('') || 'Tidak ada SKU.';
+    } catch (e) { if (mine === seq) $('#list').textContent = e.message; }
+  };
+  box.querySelectorAll('[name]').forEach(e => e.onchange = () => { offset = 0; load(); });
+  $('#prev').onclick = () => { offset -= 50; load(); };
+  $('#next').onclick = () => { offset += 50; load(); };
+  $('#all').onchange = e => $('#list').querySelectorAll('input').forEach(i => i.checked = e.target.checked);
+  $('#ok').onclick = async () => {
+    try { await call('meta_set', { ids: [...$('#list').querySelectorAll('input:checked')].map(i => i.value), category: $('#to').value }); await load(); }
+    catch (e) { $('#info').textContent = e.message; }
+  };
+  await load();
+}
+
 async function workspace(box) {
   const f = await call('sku_filters'); if (tab !== 'work' || !box.isConnected) return;
   const opts = (list, sel, all) => `<option value="">${all}</option>` + list.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -232,7 +267,9 @@ async function draw() {
   root.replaceChildren(box);
   const mine = tab, $ = s => box.querySelector(s);
   try {
-    if (tab === 'work') {
+    if (tab === 'meta') {
+      await metaPage(box);
+    } else if (tab === 'work') {
       await workspace(box);
     } else if (tab === 'stats') {
       const [{ last, ...s }, sku] = await Promise.all([call('stats'), call('sku_summary').catch(() => null)]); if (!box.isConnected) return;
