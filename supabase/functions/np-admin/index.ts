@@ -143,6 +143,13 @@ Deno.serve(async (req) => {
       out = await rpc("np_sku_summary");
     } else if (action === "sku_filters") {
       out = await rpc("np_sku_filters");
+    } else if (action === "notif_list") {
+      out = await rpc("np_notif_list", { p_type: String(b.type ?? ""), p_read: String(b.read ?? ""), p_supplier: b.supplier || null,
+        p_q: String(b.q ?? "").slice(0, 100), p_offset: Math.max(0, Math.trunc(Number(b.offset) || 0)) });
+    } else if (action === "notif_read") {
+      const q = db.from("np_admin_notifications").update({ read_at: new Date().toISOString(), read_by: account.id }).is("read_at", null);
+      if (b.all !== true && !Number.isInteger(b.id)) throw new Error("Notifikasi tidak valid");
+      must(await (b.all === true ? q : q.eq("id", b.id)));
     } else if (action === "meta_list") {
       out = await rpc("np_sku_meta_list", { p_q: String(b.q ?? "").slice(0, 100), p_category: String(b.category ?? ""), p_status: String(b.status ?? ""),
         p_brand: String(b.brand ?? "").slice(0, 100), p_supplier: b.supplier || null, p_offset: Math.max(0, Math.trunc(Number(b.offset) || 0)) });
@@ -230,7 +237,7 @@ Deno.serve(async (req) => {
       out = await syncCatalog(db, b);
       if (out.done) await logMelo("melo_sync", "success", { total: out.total, lengkap: out.lengkap });
     } else throw new Error("Aksi tidak dikenal");
-    if (!["stats", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
+    if (!["stats", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "notif_list", "notif_read", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
       must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : action === "bulk" ? { game_id: b.game_id, active: !!b.active } : null) }));
     return reply(out);
   } catch (e) {
