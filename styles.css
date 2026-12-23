@@ -40,3 +40,8 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding-bottom:96px}foot
 .promo{margin-top:40px;padding:24px;border-radius:20px;background:linear-gradient(110deg,#14407a,#0c5c66)}.promo p{color:var(--text)}
 .perks{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .empty .btn{margin-top:16px}details{margin-bottom:10px}summary{cursor:pointer;min-height:32px;font-weight:600}
+.adm section{min-width:0}.row{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:10px;overflow-wrap:anywhere}
+@media(min-width:760px){.adm{display:grid;grid-template-columns:180px 1fr;gap:20px}.adm aside{flex-direction:column;align-self:start}}
+dialog{margin:auto;width:min(440px,92vw);max-height:88vh;padding:20px;border-radius:18px;border:1px solid var(--line);background:var(--surface);color:var(--text)}dialog::backdrop{background:#0009}
+select{width:100%;min-height:48px;border-radius:12px;background:var(--bg);color:var(--text)}input[type=checkbox]{width:auto;min-height:0}
+.toast{position:fixed;left:16px;right:16px;bottom:96px;z-index:20;padding:12px 16px;border-radius:12px;background:#1b3560}
