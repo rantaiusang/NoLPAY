@@ -449,7 +449,7 @@ const EMPTY = {
 const onAdmin = () => location.hash.split('/')[1] === 'admin';
 const pwField = (name, label, autocomplete) => `<label>${label}<input name="${name}" type="password" autocomplete="${autocomplete}" maxlength="128" required></label>`;
 function loginForm() {
-  view.innerHTML = `<form id="login" class="auth"><div class="logo"><b>N</b>NOL PAY</div><h2>Masuk admin</h2><label>Email admin<input name="email" type="email" autocomplete="username" required></label>${pwField('password', 'Kata sandi admin', 'current-password')}<p><button class="btn">Masuk</button></p></form>`;
+  view.innerHTML = `<form id="login" class="auth"><div class="logo"><img src="brand/logo.svg" alt="NOL PAY" width="134" height="40"></div><h2>Masuk admin</h2><label>Email admin<input name="email" type="email" autocomplete="username" required></label>${pwField('password', 'Kata sandi admin', 'current-password')}<p><button class="btn">Masuk</button></p></form>`;
   $('#login').onsubmit = e => { e.preventDefault(); const body = Object.fromEntries(new FormData(e.target)); run(async () => { await call('login', body); if (onAdmin()) await npAdmin(); }, e.submitter); };
 }
 function setupForm() {
@@ -503,7 +503,7 @@ window.npAdmin = async () => {
   view.innerHTML = `<div class="nx">
     <div class="scrim"></div>
     <aside class="side" id="side" aria-label="Menu admin">
-      <div class="brand"><span class="logo"><b>N</b>NOL PAY</span><button class="iconbtn close" aria-label="Tutup menu">${icon('x')}</button></div>
+      <div class="brand"><span class="logo"><img src="brand/logo.svg" alt="NOL PAY" width="134" height="40"></span><button class="iconbtn close" aria-label="Tutup menu">${icon('x')}</button></div>
       <div class="menu" role="navigation">${MENU.map(([title, ic, items]) => `<details name="adm-menu"><summary>${icon(ic)}<span>${title}</span>${icon('down')}</summary><div class="sub">${items.map(([k, label, hint]) => `<button data-go="${k}">${label}${hint ? `<small>${hint}</small>` : ''}</button>`).join('')}</div></details>`).join('')}</div>
       <div class="me"><small>${esc(me.email)}</small><div class="actions"><button class="chip" id="out-btn">${icon('out')} Keluar</button><a class="chip" href="#/">Lihat situs</a></div></div>
     </aside>
