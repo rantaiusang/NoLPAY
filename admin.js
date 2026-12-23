@@ -49,6 +49,26 @@ async function modal(title, fields, row, save) {
     run(async () => { await save(out); toast('Tersimpan'); draw(); }); };
 }
 
+// sinkron bertahap; menunggu bila Melo membatasi request. Berhenti bila tab Melo ditinggalkan.
+async function syncAll() {
+  const box = $('#out'), show = t => box.innerHTML = `<div class="card" role="status">${t}</div>`;
+  let cursor, started, count = 0, baru = 0, harga = 0, idle = 0;
+  for (;;) {
+    if (!box.isConnected) return null;
+    const r = await call('sync', { cursor, started });
+    cursor = r.next_cursor; started = r.started; count += r.diambil; baru += r.baru; harga += r.harga_berubah;
+    if (r.done) return { ...r, baru, harga_berubah: harga };
+    idle = r.diambil ? 0 : idle + 1;
+    if (idle > 5) throw new Error('Melo terus membatasi request. Coba lagi beberapa menit lagi.');
+    const progress = `${count}${r.total_melo ? ' dari ' + r.total_melo : ''} SKU tersimpan`;
+    for (let s = r.wait ? r.wait + 2 : 0; s > 0 && box.isConnected; s--) {
+      show(`${progress}. Menunggu batas Melo, ${s} detik. Tetap di halaman ini.`);
+      await new Promise(ok => setTimeout(ok, 1000));
+    }
+    show(`${progress}. Melanjutkan…`);
+  }
+}
+
 async function draw() {
   const box = $('#adm'); if (!box) return;
   const mine = tab; box.innerHTML = '<div class="sk"></div>';
@@ -69,7 +89,11 @@ async function draw() {
       box.innerHTML = `<p>Mode: CATALOG_SYNC_ONLY. Pengiriman order dikunci.</p><p><button class="btn" data-m="check">Cek koneksi</button> <button class="btn" data-m="sync">Sinkron katalog</button> <button class="btn" data-m="balance">Sinkron saldo</button></p><div id="out"></div>`;
       box.querySelectorAll('[data-m]').forEach(b => b.onclick = () => run(async () => {
         const a = b.dataset.m; if (a === 'sync' && !confirm('Sinkronkan katalog dari Melo?')) return;
-        const r = await call(a);
+        $('#out').innerHTML = '<div class="card" role="status">Memproses, mohon tunggu…</div>';
+        let r;
+        try { r = a === 'sync' ? await syncAll() : await call(a); }
+        catch (e) { $('#out').innerHTML = `<div class="card" role="alert">Gagal: ${esc(e.message)}</div>`; throw e; }
+        if (!r) return;
         $('#out').innerHTML = `<div class="card">${a === 'check' ? `Terhubung. Tier ${esc(r.tier.name)}, saldo ${rp(r.h2h_balance)}, akun ${r.is_sandbox_mode ? 'Sandbox' : 'Production'}` : a === 'sync' ? `${r.total} SKU disinkronkan (${r.baru} baru, ${r.harga_berubah} harga modal berubah)${r.lengkap ? '' : '. Katalog dari Melo tidak utuh, sinkronkan ulang.'}` : `Saldo ${rp(r.h2h_balance)}`}</div>`;
       }, b));
     } else {
