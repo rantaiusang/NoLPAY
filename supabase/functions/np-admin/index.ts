@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { changePassword, guardRequest, HttpError, login, logout, requireAdmin, setup } from "./auth.ts";
 import { melo, supplierId, syncCatalog } from "./melo.ts";
+import { attachReasons } from "./reasons.ts";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const COLS: Record<string,string> = {
   np_games: "name,slug,category_id,publisher,logo_url,banner_url,description,is_active,sort_order",
@@ -173,6 +174,7 @@ Deno.serve(async (req) => {
       b.row = { ids, category: b.category || null };
     } else if (action === "workspace") {
       out = await rpc("np_sku_workspace", { ...filters(b), p_limit: 50, p_offset: Math.max(0, Math.trunc(Number(b.offset) || 0)) });
+      out.rows = await attachReasons(db, out.rows);
     } else if (action === "package_search") {
       out = await rpc("np_package_search", { p_q: String(b.q ?? "").slice(0, 100) });
     } else if (action === "approve") {
@@ -192,7 +194,7 @@ Deno.serve(async (req) => {
         const s = String(b.q ?? "").trim().replace(/[^\w .-]+/g, "%"); // karakter seperti / ( ) menjadi wildcard, bukan dibuang
         if (b.game) q = q.eq("game_name_raw", String(b.game)); // nama persis: Bigo Live tidak tercampur varian lain
         if (s) q = q.or(`supplier_product_name.ilike.%${s}%,game_name_raw.ilike.%${s}%,supplier_sku.ilike.%${s}%`);
-        out = must(await q);
+        out = await attachReasons(db, must(await q));
       } else {
         if (!COLS[b.table]) throw new Error("Tabel ditolak");
         let q = db.from(b.table).select("id," + await columns(db, b.table)).order("name").order("id").range(from, from + 199);
