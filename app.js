@@ -91,7 +91,7 @@ const catHref = c => `#/katalog/${encodeURIComponent(c.slug || c.id)}`;
 
 function cards(games) {
   if (!games.length) return retry('Belum ada produk yang bisa ditampilkan');
-  return `<div class="grid products">${games.map(g => `<a class="card product" href="#/game/${encodeURIComponent(g.slug)}">
+  return `<div class="grid products">${games.map(g => `<a class="card product" href="#/produk/${encodeURIComponent(g.slug)}">
       ${media(gameImages(g), g.cat, g.name)}
       <strong>${esc(g.name)}</strong></a>`).join('')}</div>`;
 }
@@ -195,7 +195,7 @@ async function route() {
   const [, page = '', slug = ''] = location.hash.split('/');
   document.body.classList.toggle('is-home', !page);
   document.querySelectorAll('.links a, .tabbar a').forEach(a => {
-    const on = a.hash === `#/${page === 'game' ? 'katalog' : page}`;
+    const on = a.hash === `#/${['produk', 'game'].includes(page) ? 'katalog' : page}`;
     a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   });
   view.style.animation = 'none'; view.offsetHeight; view.style.animation = '';
@@ -208,7 +208,7 @@ async function route() {
   try {
     const data = await load(); if (stale()) return;
     if (page === 'katalog') catalog(data, decodeURIComponent(slug));
-    else if (page === 'game') await detail(data, decodeURIComponent(slug), stale);
+    else if (page === 'produk' || page === 'game') await detail(data, decodeURIComponent(slug), stale);
     else home(data);
   } catch (e) {
     if (stale()) return;
