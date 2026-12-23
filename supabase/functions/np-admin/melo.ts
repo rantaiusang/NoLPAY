@@ -73,7 +73,7 @@ export async function syncCatalog(db: any, resume: { cursor?: unknown; started?:
 
   const logs = rows.filter((r) => old.has(r.supplier_sku) && Number(old.get(r.supplier_sku).supplier_cost) !== r.supplier_cost)
     .map((r) => ({ supplier_product_id: old.get(r.supplier_sku).id, old_cost: old.get(r.supplier_sku).supplier_cost, new_cost: r.supplier_cost }));
-  if (logs.length) step("catat perubahan harga", await db.from("np_supplier_price_logs").insert(logs));
+  // riwayat harga dicatat trigger database (np_supplier_products_cost_log)
 
   const result = { done: next === null, started: now, next_cursor: next, wait, diambil: rows.length, total_melo: total,
     baru: rows.filter((r) => !old.has(r.supplier_sku)).length, harga_berubah: logs.length };
