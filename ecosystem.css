@@ -1,0 +1,43 @@
+/* DIGITAL ECOSYSTEM: hanya tampil di Beranda, menggantikan kolom Jelajahi & Pengelola */
+.eco{display:none}
+body.is-home .foot>nav{display:none}
+body.is-home .foot{display:block}
+body.is-home .eco{--blue:#2456ff;--deep:#0b1b3f;--purple:#8b7cf6;--cyan:#22d3ee;display:grid;gap:8px;position:relative;isolation:isolate;overflow:hidden;margin:28px 0 8px;padding:28px 16px 20px;border:1px solid #fff;border-radius:28px;background:linear-gradient(165deg,#fff 0%,#eef4ff 55%,#f1eeff 100%);box-shadow:0 18px 44px #2456ff1f,inset 0 0 0 1px #2456ff1a}
+.eco-text{text-align:center;position:relative;z-index:2}
+.eco-text h2{margin:0 0 8px;font-size:clamp(1.35rem,6.4vw,2.4rem);letter-spacing:.02em;color:var(--deep)}
+.eco-text p{margin:0 auto 18px;max-width:32ch;color:#4a5878}
+.eco .eco-cta{background:linear-gradient(100deg,var(--blue),#5b4be8);color:#fff;box-shadow:0 10px 24px #2456ff45}
+.eco-stage{position:relative;height:340px;touch-action:pan-y;opacity:0;transform:scale(.92);transition:opacity .8s,transform .8s cubic-bezier(.2,.7,.2,1)}
+.eco.in .eco-stage{opacity:1;transform:none}
+.eco-scene{position:absolute;inset:0;transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .25s ease-out}
+.eco-glow{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,#2456ff40,transparent 68%);animation:eco-pulse 5s ease-in-out infinite}
+.eco-glow+.eco-glow{background:radial-gradient(circle at 68% 60%,#8b7cf655,transparent 62%);animation-delay:-2.5s}
+.eco-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.eco-lines ellipse{fill:none;stroke:#2456ff26;stroke-width:1.2;vector-effect:non-scaling-stroke}
+.eco-lines .run{stroke:var(--cyan);stroke-width:2.4;stroke-linecap:round;stroke-dasharray:14 86;animation:eco-run 6s linear infinite}
+.eco-lines .run.b{stroke:var(--purple);animation-duration:9s;animation-direction:reverse}
+.eco-core{position:absolute;left:50%;top:50%;z-index:50;width:104px;height:104px;margin:-52px;display:grid;place-items:center;border:0;border-radius:50%;padding:0;cursor:pointer;background:linear-gradient(145deg,#fffffff2,#e6eeffd9);box-shadow:0 14px 34px #2456ff45,inset 0 0 0 1px #fff,inset 0 -10px 22px #8b7cf633}
+.eco-core::before{content:"";position:absolute;inset:-9px;border-radius:50%;background:conic-gradient(from 0deg,transparent,var(--cyan),var(--blue),var(--purple),transparent 75%);-webkit-mask:radial-gradient(closest-side,transparent 88%,#000 90%);mask:radial-gradient(closest-side,transparent 88%,#000 90%);animation:eco-spin 5s linear infinite}
+.eco-core img{width:64px;height:64px;animation:eco-breathe 4s ease-in-out infinite}
+.eco-core.tap img{animation:eco-spin .8s ease-in-out}
+.eco-orb{position:absolute;left:50%;top:50%;width:76px;margin:-37px -38px;display:flex;flex-direction:column;align-items:center;gap:5px;color:var(--deep);font-size:.68rem;font-weight:700;line-height:1.2;text-align:center;-webkit-tap-highlight-color:transparent;will-change:transform}
+.eco-orb i{display:grid;place-items:center;width:54px;height:54px;border-radius:18px;color:#fff;background:linear-gradient(145deg,var(--c1),var(--c2));box-shadow:0 10px 20px #2456ff3d,inset 0 2px 1px #ffffff8c,inset 0 -6px 10px #0b1b3f40,0 0 0 4px #ffffffa6;transition:transform .2s}
+.eco-orb svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.eco-orb span{padding:1px 6px;border-radius:99px;background:#ffffffd9;white-space:nowrap}
+.eco-orb:active i,.eco-orb.tap i{transform:scale(1.18) rotate(-6deg)}
+.eco-dots{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.eco-dots b{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--blue);opacity:.28;animation:eco-drift 11s ease-in-out infinite}
+.eco-dots b:nth-child(3n){background:var(--purple);width:7px;height:7px}.eco-dots b:nth-child(3n+1){background:var(--cyan);opacity:.55}
+.eco-note{min-height:1.4em;margin:0;text-align:center;font-size:.8rem;color:#4a5878;grid-column:1/-1}
+.eco:not(.live) *,.eco:not(.live) *::before{animation-play-state:paused}
+@keyframes eco-spin{to{transform:rotate(1turn)}}
+@keyframes eco-breathe{50%{transform:scale(1.07)}}
+@keyframes eco-pulse{50%{opacity:.45;transform:scale(1.12)}}
+@keyframes eco-run{to{stroke-dashoffset:-100}}
+@keyframes eco-drift{50%{transform:translate(14px,-26px);opacity:.7}}
+@media(min-width:860px){
+  body.is-home .eco{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;padding:40px}
+  .eco-text{text-align:left}.eco-text p{margin-left:0}.eco-stage{height:440px}
+  .eco-core{width:136px;height:136px;margin:-68px}.eco-core img{width:84px;height:84px}
+  .eco-orb i{width:64px;height:64px;border-radius:22px}.eco-orb{font-size:.76rem}
+}
