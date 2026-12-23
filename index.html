@@ -14,6 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="ecosystem.css">
 </head>
 <body>
 <header class="site">
@@ -29,11 +30,22 @@
   <div><img src="brand/logo.svg" alt="NOL PAY" width="134" height="40"><p>Marketplace produk digital. Pembayaran belum aktif, jadi produk belum bisa dibeli.</p></div>
   <nav aria-label="Jelajahi"><h3>Jelajahi</h3><a href="#/katalog">Katalog</a><a href="#/transaksi">Transaksi</a><a href="#/bantuan">Bantuan</a></nav>
   <nav aria-label="Pengelola"><h3>Pengelola</h3><a href="#/admin">Admin</a></nav>
+  <section class="eco" id="eco" aria-labelledby="eco-title">
+    <div class="eco-dots" aria-hidden="true"></div>
+    <div class="eco-text"><h2 id="eco-title">DIGITAL ECOSYSTEM</h2><p>Satu ekosistem, berbagai layanan digital dalam satu platform.</p><a class="btn eco-cta" href="#/katalog">Jelajahi Sekarang →</a></div>
+    <div class="eco-stage"><div class="eco-scene">
+      <div class="eco-glow" aria-hidden="true"></div><div class="eco-glow" aria-hidden="true"></div>
+      <svg class="eco-lines" aria-hidden="true"><ellipse data-k="1"/><ellipse class="run" data-k="1" pathLength="100"/><ellipse data-k=".66"/><ellipse class="run b" data-k=".66" pathLength="100"/></svg>
+      <button type="button" class="eco-core" aria-label="NOL PAY"><img src="brand/mark.svg" alt="" width="64" height="64"></button>
+    </div></div>
+    <p class="eco-note" role="status"></p>
+  </section>
 </div></footer>
 <nav class="tabbar" aria-label="Navigasi bawah"><a href="#/"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg></span>Beranda</a><a href="#/katalog"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></span>Katalog</a><a href="#/transaksi"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg></span>Transaksi</a><a href="#/bantuan"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.500 2.3c-.6.3-1 .8-1 1.500v.2M12 17h.01"/></svg></span>Bantuan</a></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script src="admin.js"></script>
 <script src="app.js"></script>
+<script src="ecosystem.js"></script>
 </body>
 </html>
