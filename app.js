@@ -97,6 +97,7 @@ async function route() {
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === `#/${page === 'game' ? 'katalog' : page}`));
   view.style.animation = 'none'; view.offsetHeight; view.style.animation = '';
   scrollTo(0, 0);
+  if (page === 'admin') return window.npAdmin();
   if (page === 'bantuan') return view.innerHTML = `<h2>Pusat bantuan</h2><details class="card"><summary>Bagaimana cara top up?</summary><p>Pilih game, pilih nominal, isi ID pemain, lalu tinjau pesanan. Pembayaran belum dibuka.</p></details><details class="card"><summary>Di mana menemukan ID pemain?</summary><p>Umumnya di halaman profil dalam game. Salin persis, termasuk Server ID jika diminta.</p></details><details class="card"><summary>Apakah akun saya aman?</summary><p>NOL PAY tidak meminta password atau kode OTP game. Jangan berikan kepada siapa pun.</p></details><details class="card"><summary>Apa arti status pesanan?</summary><p>Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.</p></details><details class="card"><summary>Bagaimana menghubungi bantuan?</summary><p>Tiket bantuan akan tersedia setelah fitur akun dibuka.</p></details>`;
   view.innerHTML = '<div class="grid" style="margin-top:32px"><div class="sk"></div><div class="sk"></div></div>';
   try {
