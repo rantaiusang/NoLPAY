@@ -451,11 +451,11 @@ async function draw() {
         $('#out').innerHTML = `<div class="card">${a === 'check' ? `Terhubung. Tier ${esc(r.tier.name)}, saldo ${rp(r.h2h_balance)}, akun ${r.is_sandbox_mode ? 'Sandbox' : 'Production'}` : a === 'sync' ? `${r.total} SKU disinkronkan (${r.baru} baru, ${r.harga_berubah} harga modal berubah)${r.lengkap ? '' : '. Katalog dari Melo tidak utuh, sinkronkan ulang.'}` : `Saldo ${rp(r.h2h_balance)}`}</div>`;
       }, b));
     } else {
-      box.innerHTML = `<div class="toolbar"><input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${FIELDS[tab] && tab !== 'np_suppliers' ? '<button class="btn" id="add">Tambah</button>' : ''}${tab === 'price' ? '<button class="chip" id="bulk">Aktivasi per game</button>' : ''}</div><div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
+      box.innerHTML = `<div class="toolbar"><input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${tab === 'price' ? '<select id="ag" aria-label="Game atau operator"><option value="">Semua game / operator</option></select>' : ''}${FIELDS[tab] && tab !== 'np_suppliers' ? '<button class="btn" id="add">Tambah</button>' : ''}${tab === 'price' ? '<button class="chip" id="bulk">Aktivasi per game</button>' : ''}</div><div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
       const isSku = mine === 'sku' || mine === 'price', size = isSku ? 50 : 200;
       let rows = [];
       const load = async more => {
-        const q = $('#aq')?.value, page = await call('list', { table: isSku ? 'sku' : mine, q, offset: more ? rows.length : 0 }); if (!box.isConnected) return;
+        const q = $('#aq')?.value, game = $('#ag')?.value ?? '', page = await call('list', { table: isSku ? 'sku' : mine, q, game, offset: more ? rows.length : 0 }); if (!box.isConnected || game !== ($('#ag')?.value ?? '')) return;
         rows = more ? rows.concat(page) : page;
         $('#more').hidden = page.length < size;
         $('#rows').innerHTML = rows.map((r, i) => {
@@ -480,6 +480,10 @@ async function draw() {
         }, b));
       };
       if ($('#bulk')) $('#bulk').onclick = () => run(() => modal('Aktivasi semua SKU satu game', ['game_id', 'is_active'], {}, async v => { const r = await call('bulk', { game_id: v.game_id, active: v.is_active }); toast(`${r.total} SKU diubah, ${r.dilewati} dilewati karena belum ada harga valid.`); }));
+      if ($('#ag')) {
+        $('#ag').onchange = () => run(() => load());
+        call('sku_filters').then(f => { if (box.isConnected) f.games.forEach(g => $('#ag').add(new Option(g, g))); }).catch(e => toast(e.message));
+      }
       $('#aq').onkeydown = e => { if (e.key === 'Enter') run(() => load()); };
       $('#more').onclick = e => run(() => load(true), e.target);
       if ($('#add')) $('#add').onclick = () => run(() => modal('Tambah', FIELDS[mine].split(' '), { is_active: false, target: 'all:' }, row => call('save', { table: mine, row })));
