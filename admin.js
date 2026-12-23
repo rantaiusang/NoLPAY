@@ -274,6 +274,8 @@ async function metaPage(box) {
     $('#list').textContent = 'Memuat…'; $('#all').checked = false;
     try {
       const r = await call('meta_list', { ...f, offset }); if (mine !== seq) return;
+      // setelah disetujui dengan filter status, halaman terakhir bisa kosong: mundur ke halaman yang ada
+      if (offset && offset >= r.total) { offset = Math.max(0, Math.ceil(r.total / 50) - 1) * 50; return load(); }
       $('#info').textContent = `${r.total ? offset + 1 : 0}–${offset + r.rows.length} dari ${num(r.total)}`;
       $('#prev').disabled = !offset; $('#next').disabled = offset + 50 >= r.total;
       $('#list').innerHTML = r.rows.map(x => `<label style="display:flex;gap:.6rem;align-items:center;padding:.5rem 0">
