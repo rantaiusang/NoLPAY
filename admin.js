@@ -1,7 +1,15 @@
-const TABS = { stats:'Dashboard', np_games:'Game', np_game_categories:'Kategori', np_game_products:'Produk', np_game_packages:'Paket', melo:'Melo', np_suppliers:'Supplier', sku:'SKU & mapping', price:'Harga jual', public:'Katalog publik', account:'Akun' };
-const LABELS = { name:'Nama', slug:'Slug (kosongkan untuk otomatis)', category_id:'Kategori', publisher:'Publisher', logo_url:'URL logo', banner_url:'URL banner', description:'Deskripsi', sort_order:'Urutan', game_id:'Game', product_type:'Tipe produk', game_product_id:'Produk', nominal_value:'Nilai nominal', nominal_unit:'Satuan', display_order:'Urutan', package_id:'Nominal tujuan', selling_price:'Harga jual (Rp, angka saja)' };
+const TABS = { stats:'Dashboard', np_games:'Game', np_game_categories:'Kategori', np_game_products:'Produk', np_game_packages:'Paket', np_price_rules:'Aturan harga', melo:'Melo', np_suppliers:'Supplier', sku:'SKU & mapping', price:'Harga jual', public:'Katalog publik', account:'Akun' };
+const LABELS = { name:'Nama', slug:'Slug (kosongkan untuk otomatis)', category_id:'Kategori', publisher:'Publisher', logo_url:'URL logo', banner_url:'URL banner', description:'Deskripsi', sort_order:'Urutan', game_id:'Game', product_type:'Tipe produk', game_product_id:'Produk', nominal_value:'Nilai nominal', nominal_unit:'Satuan', display_order:'Urutan', package_id:'Nominal tujuan', selling_price:'Harga khusus (Rp, kosongkan untuk ikut aturan)', target:'Berlaku untuk', fixed_margin:'Margin tetap (Rp)', margin_percent:'Markup dari modal (%)', min_margin:'Untung minimal (Rp)' };
+const SOURCE = { item:'harga khusus', item_rumus:'rumus item', package:'aturan nominal', product:'aturan produk', game:'aturan game', category:'aturan kategori', supplier:'aturan supplier', all:'aturan global' };
+// cakupan aturan harga sebagai satu pilihan "jenis:id"
+async function targets() {
+  const lists = [['category','Kategori','np_game_categories'],['game','Game','np_games'],['product','Produk','np_game_products'],['package','Nominal','np_game_packages'],['supplier','Supplier','np_suppliers']];
+  const games = new Map((await listAll('np_games')).map(g => [g.id, g.name]));
+  const all = await Promise.all(lists.map(async ([k, label, t]) => (k === 'package' ? await options('package_id') : await listAll(t)).map(x => ({ id: `${k}:${x.id}`, name: `${label}: ${k === 'product' ? games.get(x.game_id) + ', ' : ''}${x.name}` }))));
+  return [{ id: 'all:', name: 'Semua produk' }, ...all.flat()];
+}
 const FIELDS = { np_games:'name slug category_id publisher logo_url banner_url description sort_order is_active', np_game_categories:'name slug sort_order is_active',
-  np_game_products:'game_id name slug product_type sort_order is_active', np_game_packages:'game_product_id name nominal_value nominal_unit display_order is_active', np_suppliers:'name is_active' };
+  np_game_products:'game_id name slug product_type sort_order is_active', np_game_packages:'game_product_id name nominal_value nominal_unit display_order is_active', np_suppliers:'name is_active', np_price_rules:'name target fixed_margin margin_percent min_margin is_active' };
 const FK = { category_id:'np_game_categories', game_id:'np_games', game_product_id:'np_game_products', package_id:'np_game_packages' };
 let tab = 'stats';
 
@@ -38,7 +46,7 @@ async function modal(title, fields, row, save) {
   const inputs = await Promise.all(fields.map(async k => {
     const v = row[k] ?? '', label = LABELS[k] ?? k;
     if (k === 'is_active') return `<label><input type="checkbox" name="${k}" ${row[k] ? 'checked' : ''}> Aktif</label>`;
-    if (FK[k]) { const o = await options(k); return `<label>${label}<select name="${k}"><option value="">Pilih</option>${o.map(x => `<option value="${x.id}" ${String(x.id) === String(v) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`; }
+    if (FK[k] || k === 'target') { const o = k === 'target' ? await targets() : await options(k); return `<label>${label}<select name="${k}"><option value="">Pilih</option>${o.map(x => `<option value="${x.id}" ${String(x.id) === String(v) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`; }
     return `<label>${label}<input name="${k}" value="${esc(v)}"></label>`;
   }));
   const d = document.createElement('dialog');
@@ -97,7 +105,7 @@ async function draw() {
         $('#out').innerHTML = `<div class="card">${a === 'check' ? `Terhubung. Tier ${esc(r.tier.name)}, saldo ${rp(r.h2h_balance)}, akun ${r.is_sandbox_mode ? 'Sandbox' : 'Production'}` : a === 'sync' ? `${r.total} SKU disinkronkan (${r.baru} baru, ${r.harga_berubah} harga modal berubah)${r.lengkap ? '' : '. Katalog dari Melo tidak utuh, sinkronkan ulang.'}` : `Saldo ${rp(r.h2h_balance)}`}</div>`;
       }, b));
     } else {
-      box.innerHTML = `<input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${FIELDS[tab] && tab !== 'np_suppliers' ? '<p><button class="btn" id="add">Tambah</button></p>' : ''}<div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
+      box.innerHTML = `<input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${FIELDS[tab] && tab !== 'np_suppliers' ? '<p><button class="btn" id="add">Tambah</button></p>' : ''}${tab === 'price' ? '<p><button class="chip" id="bulk">Aktivasi per game</button></p>' : ''}<div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
       const isSku = mine === 'sku' || mine === 'price', size = isSku ? 50 : 200;
       let rows = [];
       const load = async more => {
@@ -105,23 +113,26 @@ async function draw() {
         rows = more ? rows.concat(page) : page;
         $('#more').hidden = page.length < size;
         $('#rows').innerHTML = rows.map((r, i) => {
-          if (!isSku) return `<div class="card row"><span>${esc(r.name)} ${r.is_active ? '' : '<small>(nonaktif)</small>'}</span><button class="chip" data-i="${i}" data-a="edit">Edit</button></div>`;
-          const s = [r.np_product_settings].flat()[0], m = [r.np_package_supplier_map].flat()[0], cost = +r.supplier_cost, margin = s?.selling_price != null ? s.selling_price - cost : null;
-          return `<div class="card row"><span>${esc(r.game_name_raw)}: ${esc(r.supplier_product_name)}<br><small>${esc(r.supplier_sku)}, ${esc(r.supplier_status)}. Modal ${rp(cost)}${margin == null ? '' : `, jual ${rp(s.selling_price)}, margin ${rp(margin)} (${cost ? (margin / cost * 100).toFixed(1) : 0}%)`}${s?.is_active ? ', aktif' : ''}${margin != null && margin < 0 ? ' <b>(di bawah modal)</b>' : ''}<br>${m ? 'Dipetakan: ' + esc(m.np_game_packages.name) : 'Belum dipetakan'}</small></span>
-            <span>${mine === 'price' ? `<button class="chip" data-i="${i}" data-a="price">Atur harga</button>` : `<button class="chip" data-i="${i}" data-a="map">Petakan</button> <button class="chip" data-i="${i}" data-a="${m ? 'unmap' : 'import'}">${m ? 'Lepas' : 'Impor'}</button>`}</span></div>`;
+          if (!isSku) return `<div class="card row"><span>${esc(r.name)} ${r.is_active ? '' : '<small>(nonaktif)</small>'}${mine === 'np_price_rules' ? `<br><small>${SOURCE[r.applies_to]}: ${r.margin_percent}% + ${rp(r.fixed_margin)}, minimal ${rp(r.min_margin)}</small>` : ''}</span><button class="chip" data-i="${i}" data-a="edit">Edit</button></div>`;
+          const cost = +r.supplier_cost, price = r.effective_price == null ? null : +r.effective_price;
+          const synced = r.last_synced_at ? new Date(r.last_synced_at).toLocaleString('id-ID') : 'belum pernah';
+          return `<div class="card row"><span>${esc(r.game_name_raw)}: ${esc(r.supplier_product_name)}<br><small>${esc(r.supplier_sku)}, ${esc(r.supplier_name)}${r.supplier_active ? '' : ' (supplier nonaktif)'}, ${esc(r.supplier_status)}, sinkron ${synced}<br>Modal ${rp(cost)}${price == null ? ', belum ada harga' : `, jual ${rp(price)} (${SOURCE[r.price_source]}), margin ${rp(price - cost)} (${r.margin_percent ?? 0}%)`}${price != null && price < cost ? ' <b>Peringatan: di bawah modal</b>' : ''}<br>${r.publishable ? 'Tampil di katalog' : 'Tidak tampil'}${r.is_active ? ', SKU aktif' : ', SKU nonaktif'}. ${r.package_id ? 'Dipetakan: ' + esc(r.package_name) : 'Belum dipetakan'}</small></span>
+            <span>${mine === 'price' ? `<button class="chip" data-i="${i}" data-a="price">Atur harga</button>` : `<button class="chip" data-i="${i}" data-a="map">Petakan</button> <button class="chip" data-i="${i}" data-a="${r.package_id ? 'unmap' : 'import'}">${r.package_id ? 'Lepas' : 'Impor'}</button>`}</span></div>`;
         }).join('') || empty('Belum ada data.');
         $('#rows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => run(async () => {
           const r = rows[b.dataset.i], a = b.dataset.a;
-          if (a === 'edit') return modal('Edit', FIELDS[mine].split(' '), r, row => call('save', { table: mine, id: r.id, row }));
-          if (a === 'price') { const s = [r.np_product_settings].flat()[0] || {}; return modal(`Modal ${rp(r.supplier_cost)}`, ['selling_price', 'is_active'], s, v => call('price', { id: r.id, price: v.selling_price ?? '', active: v.is_active })); }
-          if (a === 'map') return modal('Petakan ke nominal', ['package_id'], {}, v => call('map', { id: r.id, package_id: v.package_id }));
+          if (a === 'edit') return modal('Edit', FIELDS[mine].split(' '), mine === 'np_price_rules' ? { ...r, target: `${r.applies_to}:${r.target_id ?? ''}` } : r, row => call('save', { table: mine, id: r.id, row }));
+          const id = r.supplier_product_id;
+          if (a === 'price') return modal(`Modal ${rp(r.supplier_cost)}`, ['selling_price', 'is_active'], { selling_price: r.custom_price, is_active: r.is_active }, v => call('price', { id, price: v.selling_price ?? '', active: v.is_active }));
+          if (a === 'map') return modal('Petakan ke nominal', ['package_id'], {}, v => call('map', { id, package_id: v.package_id }));
           if (a === 'unmap' && !confirm('Lepas mapping ini?')) return;
-          await call(a, { id: r.id }); toast('Berhasil'); await load();
+          await call(a, { id }); toast('Berhasil'); await load();
         }, b));
       };
+      if ($('#bulk')) $('#bulk').onclick = () => run(() => modal('Aktivasi semua SKU satu game', ['game_id', 'is_active'], {}, async v => { const r = await call('bulk', { game_id: v.game_id, active: v.is_active }); alert(`${r.total} SKU diubah, ${r.dilewati} dilewati karena belum ada harga valid.`); }));
       $('#aq').onkeydown = e => e.key === 'Enter' && run(() => load());
       $('#more').onclick = e => run(() => load(true), e.target);
-      if ($('#add')) $('#add').onclick = () => run(() => modal('Tambah', FIELDS[mine].split(' '), { is_active: false }, row => call('save', { table: mine, row })));
+      if ($('#add')) $('#add').onclick = () => run(() => modal('Tambah', FIELDS[mine].split(' '), { is_active: false, target: 'all:' }, row => call('save', { table: mine, row })));
       await load();
     }
   } catch (e) {
