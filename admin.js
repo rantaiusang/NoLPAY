@@ -70,7 +70,7 @@ async function draw() {
       box.querySelectorAll('[data-m]').forEach(b => b.onclick = () => run(async () => {
         const a = b.dataset.m; if (a === 'sync' && !confirm('Sinkronkan katalog dari Melo?')) return;
         const r = await call(a);
-        $('#out').innerHTML = `<div class="card">${a === 'check' ? `Terhubung. Tier ${esc(r.tier.name)}, saldo ${rp(r.h2h_balance)}, akun ${r.is_sandbox_mode ? 'Sandbox' : 'Production'}` : a === 'sync' ? `${r.total} SKU disinkronkan` : `Saldo ${rp(r.h2h_balance)}`}</div>`;
+        $('#out').innerHTML = `<div class="card">${a === 'check' ? `Terhubung. Tier ${esc(r.tier.name)}, saldo ${rp(r.h2h_balance)}, akun ${r.is_sandbox_mode ? 'Sandbox' : 'Production'}` : a === 'sync' ? `${r.total} SKU disinkronkan (${r.baru} baru, ${r.harga_berubah} harga modal berubah)${r.lengkap ? '' : '. Katalog dari Melo tidak utuh, sinkronkan ulang.'}` : `Saldo ${rp(r.h2h_balance)}`}</div>`;
       }, b));
     } else {
       box.innerHTML = `<input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${FIELDS[tab] && tab !== 'np_suppliers' ? '<p><button class="btn" id="add">Tambah</button></p>' : ''}<div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
@@ -83,7 +83,7 @@ async function draw() {
         $('#rows').innerHTML = rows.map((r, i) => {
           if (!isSku) return `<div class="card row"><span>${esc(r.name)} ${r.is_active ? '' : '<small>(nonaktif)</small>'}</span><button class="chip" data-i="${i}" data-a="edit">Edit</button></div>`;
           const s = [r.np_product_settings].flat()[0], m = [r.np_package_supplier_map].flat()[0], cost = +r.supplier_cost, margin = s?.selling_price != null ? s.selling_price - cost : null;
-          return `<div class="card row"><span>${esc(r.game_name_raw)}: ${esc(r.supplier_product_name)}<br><small>${esc(r.supplier_sku)}, ${esc(r.supplier_status)}. Modal ${rp(cost)}${margin == null ? '' : `, jual ${rp(s.selling_price)}, margin ${rp(margin)} (${cost ? (margin / cost * 100).toFixed(1) : 0}%)`}${s?.is_active ? ', aktif' : ''}<br>${m ? 'Dipetakan: ' + esc(m.np_game_packages.name) : 'Belum dipetakan'}</small></span>
+          return `<div class="card row"><span>${esc(r.game_name_raw)}: ${esc(r.supplier_product_name)}<br><small>${esc(r.supplier_sku)}, ${esc(r.supplier_status)}. Modal ${rp(cost)}${margin == null ? '' : `, jual ${rp(s.selling_price)}, margin ${rp(margin)} (${cost ? (margin / cost * 100).toFixed(1) : 0}%)`}${s?.is_active ? ', aktif' : ''}${margin != null && margin < 0 ? ' <b>(di bawah modal)</b>' : ''}<br>${m ? 'Dipetakan: ' + esc(m.np_game_packages.name) : 'Belum dipetakan'}</small></span>
             <span>${mine === 'price' ? `<button class="chip" data-i="${i}" data-a="price">Atur harga</button>` : `<button class="chip" data-i="${i}" data-a="map">Petakan</button> <button class="chip" data-i="${i}" data-a="${m ? 'unmap' : 'import'}">${m ? 'Lepas' : 'Impor'}</button>`}</span></div>`;
         }).join('') || empty('Belum ada data.');
         $('#rows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => run(async () => {
