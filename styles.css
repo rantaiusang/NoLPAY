@@ -159,3 +159,9 @@ footer{border-top:1px solid var(--line);background:var(--surface)}
 .grid.products>.product:only-child .media{max-height:150px}
 .product:only-child .pricelist>span{flex-direction:row;padding:6px 0;margin:0;border-bottom:1px solid var(--line);font-size:.95rem}
 .product .pricelist{align-self:stretch}
+/* kotak menyala di halaman publik */
+body:not(.is-admin) .pack,body:not(.is-admin) .total,body:not(.is-admin) .product,body:not(.is-admin) [data-field]{border:1px solid #21c6b766;box-shadow:0 0 0 1px #21c6b71f,0 0 14px #21c6b73d}
+body:not(.is-admin) .pack.on{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary),0 0 22px #21c6b7b3;animation:glow 2s ease-in-out infinite}
+body:not(.is-admin) [data-field]:focus{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary),0 0 20px #21c6b78c}
+#sum{overflow-wrap:break-word}
+@keyframes glow{50%{box-shadow:0 0 0 2px var(--primary),0 0 30px #21c6b7}}
