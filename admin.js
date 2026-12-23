@@ -13,9 +13,11 @@ const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON
 // [judul kelompok, ikon, [kunci halaman, label, keterangan]]
 const MENU = [
   ['Overview', 'home', [['stats', 'Overview']]],
+  // urutan kerja dari SKU masuk sampai tampil di katalog
+  ['Alur jualan', 'tag', [['melo', '1. Sinkronisasi SKU', 'Melo H2H'], ['work', '2. Pemetaan Produk', 'Cocokkan SKU'], ['price', '3. Harga Jual'], ['work:ready', '4. Publikasi', 'Aktifkan, lalu publikasikan']]],
   ['Katalog', 'game', [['np_game_categories', 'Kategori'], ['classify', 'Klasifikasi', 'Kategori & gambar produk'], ['np_games', 'Game & Produk'], ['np_game_products', 'Jenis layanan / varian'], ['np_game_packages', 'Paket & Nominal'], ['public', 'Katalog Publik']]],
-  ['Supplier', 'truck', [['np_suppliers', 'Supplier'], ['melo', 'Sinkronisasi SKU', 'Melo H2H'], ['sku', 'Daftar SKU supplier'], ['meta', 'Klasifikasi SKU'], ['notif', 'Notifikasi harga'], ['analysis', 'Analisis Harga & Kompetitor'], ['work', 'Pemetaan Produk', 'Cocokkan, aktifkan, publikasikan'], ['work:unmapped', 'Belum dipetakan'], ['work:ready', 'Siap dipublikasikan']]],
-  ['Harga', 'tag', [['np_price_rules', 'Aturan Harga'], ['price', 'Harga Jual']]],
+  ['Supplier', 'truck', [['np_suppliers', 'Supplier'], ['sku', 'Daftar SKU supplier'], ['meta', 'Klasifikasi SKU'], ['notif', 'Notifikasi harga'], ['analysis', 'Analisis Harga & Kompetitor']]],
+  ['Harga', 'tag', [['np_price_rules', 'Aturan Harga']]],
   ['Log aktivitas', 'clock', [['logs', 'Log aktivitas']]],
   ['Pengaturan', 'user', [['account', 'Akun admin']]]
 ];
@@ -318,7 +320,7 @@ async function workspace(box) {
   const opts = (list, sel, all) => `<option value="">${all}</option>` + list.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const $ = s => box.querySelector(s); // hanya elemen halaman ini, respons lama tidak menimpa halaman baru
   box.innerHTML = `<div class="stats" id="sum"></div>
-    <div class="steps-bar" aria-label="Tahapan kerja"><button class="chip" id="s1"><b>1</b> Impor SKU</button><button class="chip" data-s="unmapped"><b>2</b> Cocokkan</button><button class="chip" id="s3"><b>3</b> Harga global</button><button class="chip" data-s="ready"><b>4</b> Aktifkan</button><button class="chip" data-s="ready"><b>5</b> Publikasikan</button></div>
+    <div class="steps-bar" aria-label="Tahapan kerja"><button class="chip" id="s1"><b>1</b> Impor SKU</button><button class="chip" data-s="unmapped"><b>2</b> Cocokkan</button><button class="chip" data-s="noprice"><b>3</b> Harga jual</button><button class="chip" data-s="ready"><b>4</b> Aktifkan</button><button class="chip" data-s="ready"><b>5</b> Publikasikan</button></div>
     <div id="out"></div>
     <form class="filters panel" id="flt"><input type="search" name="q" value="${esc(W.q)}" placeholder="Cari SKU, produk, atau game" aria-label="Cari SKU">
       <select name="status" aria-label="Status"><option value="">Semua status</option>${FILTERS.map(([g, list]) => `<optgroup label="${g}">${list.map(([v, t]) => `<option value="${v}" ${v === W.status ? 'selected' : ''}>${t}</option>`).join('')}</optgroup>`).join('')}</select>
@@ -329,7 +331,7 @@ async function workspace(box) {
       <select name="category" aria-label="Kategori supplier">${opts(f.categories.map(c => [c, c]), W.category, 'Semua kategori')}</select>
       <button class="btn">Cari</button></form>
     <div class="bulk panel"><label><input type="checkbox" id="all"> Semua hasil filter <small>pilih satu game, maks. 1.000</small></label>
-      <div class="actions"><button class="btn" data-b="approve">Setujui pemetaan</button><button class="chip" data-b="activate">Aktifkan</button><button class="chip" data-b="publish">Publikasikan</button><button class="chip" data-b="deactivate">Nonaktifkan</button></div></div>
+      <div class="actions"><button class="btn" data-b="approve">Setujui pemetaan</button><button class="chip" id="s3">Atur harga global</button><button class="chip" data-b="activate">Aktifkan</button><button class="chip" data-b="publish">Publikasikan</button><button class="chip" data-b="deactivate">Nonaktifkan</button></div></div>
     <div id="rows"></div><div class="pager"><button class="chip" id="prev">Sebelumnya</button><span id="pos"></span><button class="chip" id="next">Berikutnya</button></div>`;
   let rows = [], total = 0, seq = 0;
   const summary = async () => {
