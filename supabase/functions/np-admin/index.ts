@@ -232,6 +232,10 @@ Deno.serve(async (req) => {
       const list = [...ids].map((id) => ({ supplier_product_id: id, is_active: !!b.active })); // harga khusus tidak disentuh
       for (let i = 0; i < list.length; i += 500) must(await db.from("np_product_settings").upsert(list.slice(i, i + 500), { onConflict: "supplier_product_id" }));
       out = { total: list.length, dilewati: skipped };
+    } else if (action === "rule_delete") {
+      const gone = must(await db.from("np_price_rules").delete().eq("id", b.id).select());
+      if (!gone.length) throw new Error("Aturan tidak ditemukan");
+      b.table = "np_price_rules"; b.row = gone[0]; // isi aturan disimpan di log audit
     } else if (action === "import") await importSku(b.id);
     else if (action === "unmap") must(await db.from("np_package_supplier_map").delete().eq("supplier_product_id", b.id));
     else if (action === "map") {
