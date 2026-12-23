@@ -1,4 +1,34 @@
-const TABS = { stats:'Dashboard', work:'Kelola SKU', np_games:'Game', np_game_categories:'Kategori', np_game_products:'Produk', np_game_packages:'Paket', np_price_rules:'Aturan harga', melo:'Melo', np_suppliers:'Supplier', sku:'SKU & mapping', price:'Harga jual', public:'Katalog publik', account:'Akun' };
+// ikon garis bergaya Lucide, ditanam langsung agar tidak memuat library tambahan
+const ICONS = {
+  home:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  game:'<rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/>',
+  truck:'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-4l-3.5-4.35A1.7 1.7 0 0 0 17.2 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  tag:'<path d="M12 2H4a2 2 0 0 0-2 2v8l9.3 9.3a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>', down:'<path d="m6 9 6 6 6-6"/>',
+  out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'
+};
+const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+// [judul kelompok, ikon, [kunci halaman, label, keterangan teknis]]
+const MENU = [
+  ['Ringkasan', 'home', [['stats', 'Dashboard']]],
+  ['Katalog', 'game', [['np_games', 'Game'], ['np_game_categories', 'Kategori'], ['np_game_products', 'Produk'], ['np_game_packages', 'Paket nominal'], ['public', 'Katalog publik']]],
+  ['Supplier', 'truck', [['np_suppliers', 'Daftar supplier'], ['melo', 'Koneksi & sinkronisasi', 'Melo H2H'], ['sku', 'Daftar SKU supplier', 'SKU & mapping']]],
+  ['Harga & pemetaan', 'tag', [['work', 'Kelola SKU'], ['work:unmapped', 'Belum dipetakan'], ['work:ready', 'Siap ditampilkan'], ['np_price_rules', 'Aturan harga'], ['price', 'Harga jual']]],
+  ['Pengaturan', 'user', [['account', 'Akun admin']]]
+];
+const TITLES = Object.fromEntries(MENU.flatMap(g => g[2].map(([k, label]) => [k, label])));
+const badge = (tone, text) => `<span class="bd ${tone}">${text}</span>`; // g berhasil, y perlu perhatian, r gagal, n netral
+const num = v => typeof v === 'number' ? v.toLocaleString('id-ID') : esc(v);
+const guide = (title, text, actions = []) => `<div class="empty"><h3>${title}</h3><p>${text}</p>${actions.map(([t, k]) => `<button class="chip" data-go="${k}">${t}</button>`).join(' ')}</div>`;
+// konfirmasi bergaya sama dengan modal lain
+function ask(text) {
+  return new Promise(done => {
+    const d = document.createElement('dialog');
+    d.innerHTML = `<form method="dialog"><h3>Konfirmasi</h3><p>${esc(text)}</p><div class="actions"><button class="chip" value="">Batal</button><button class="btn" value="ok">Lanjutkan</button></div></form>`;
+    document.body.append(d); d.onclose = () => { d.remove(); done(d.returnValue === 'ok'); }; d.showModal();
+  });
+}
 const LABELS = { name:'Nama', slug:'Slug (kosongkan untuk otomatis)', category_id:'Kategori', publisher:'Publisher', logo_url:'URL logo', banner_url:'URL banner', description:'Deskripsi', sort_order:'Urutan', game_id:'Game', product_type:'Tipe produk', game_product_id:'Produk', nominal_value:'Nilai nominal', nominal_unit:'Satuan', display_order:'Urutan', package_id:'Nominal tujuan', selling_price:'Harga khusus (Rp, kosongkan untuk ikut aturan)', target:'Berlaku untuk', fixed_margin:'Margin tetap (Rp)', margin_percent:'Markup dari modal (%)', min_margin:'Untung minimal (Rp)' };
 const SOURCE = { item:'harga khusus', item_rumus:'rumus item', package:'aturan nominal', product:'aturan produk', game:'aturan game', category:'aturan kategori', supplier:'aturan supplier', all:'aturan global' };
 // cakupan aturan harga sebagai satu pilihan "jenis:id"
@@ -39,8 +69,8 @@ async function options(key) {
   const byId = list => new Map(list.map(x => [x.id, x])), p = byId(prods), g = byId(games);
   return rows.map(r => ({ id: r.id, name: `${g.get(p.get(r.game_product_id)?.game_id)?.name ?? '?'}: ${r.name}` }));
 }
-function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.role = 'status'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 4000); }
-async function run(fn, btn) { if (btn) btn.disabled = true; try { await fn(); } catch (e) { toast(e.message); if (e.status === 401 && $('#adm')) npAdmin(); } finally { if (btn) btn.disabled = false; } }
+function toast(t, bad) { const d = document.createElement('div'); d.className = bad ? 'toast bad' : 'toast'; d.role = bad ? 'alert' : 'status'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 4000); }
+async function run(fn, btn) { if (btn) btn.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); if (e.status === 401 && $('#adm')) npAdmin(); } finally { if (btn) btn.disabled = false; } }
 
 async function modal(title, fields, row, save) {
   const inputs = await Promise.all(fields.map(async k => {
@@ -79,8 +109,12 @@ async function syncAll() {
 
 // ---- Kelola SKU: cocokkan, harga, aktifkan, publikasikan dalam satu tampilan ----
 const W = { q:'', supplier:'', game:'', category:'', status:'', offset:0 };
-const STATUS = { unmapped:'Belum dipetakan', noprice:'Belum punya harga', below:'Di bawah modal', ready:'Belum aktif', active:'Aktif, belum dipublikasikan', published:'Dipublikasikan', unavailable:'Tidak tersedia' };
-const FILTERS = { '':'Semua status', unmapped:'Belum dipetakan', match:'Saran cocok', check:'Saran perlu dicek', mapped:'Sudah dipetakan', noprice:'Belum punya harga', below:'Di bawah modal', ready:'Siap dijual', published:'Dipublikasikan', unavailable:'Tidak tersedia' };
+// status dari server menjadi [warna, teks]
+const STATUS = { unmapped:['y','Belum tampil'], noprice:['y','Harga belum diatur'], below:['r','Di bawah modal'], ready:['y','Siap, belum aktif'], active:['y','Aktif, belum tampil'], published:['g','Sudah tampil di katalog'], unavailable:['n','Tidak tampil'] };
+const FILTERS = [['Pemetaan', [['unmapped','Belum dipetakan'], ['mapped','Sudah dipetakan'], ['match','Saran cocok'], ['check','Saran perlu dicek']]],
+  ['Harga', [['noprice','Harga belum diatur'], ['below','Di bawah modal']]],
+  ['Publikasi', [['ready','Siap ditampilkan'], ['published','Sudah tampil di katalog']]],
+  ['Ketersediaan', [['unavailable','Tidak tersedia']]]];
 
 async function globalRule() {
   const old = (await listAll('np_price_rules')).find(r => r.applies_to === 'all' && r.is_active);
@@ -94,7 +128,7 @@ function mapDialog(r, done) {
   document.body.append(d); d.showModal(); d.onclose = () => d.remove();
   const q = d.querySelector('input'), list = d.querySelector('select'), [ok, cancel] = d.querySelectorAll('button');
   const find = () => run(async () => { list.innerHTML = (await call('package_search', { q: q.value })).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('') || '<option value="">Tidak ada nominal yang cocok</option>'; });
-  q.value = r.game; q.onkeydown = e => e.key === 'Enter' && find(); find();
+  q.value = r.game; q.onkeydown = e => { if (e.key === 'Enter') find(); }; find();
   cancel.onclick = () => d.close();
   ok.onclick = () => run(async () => { if (!list.value) throw new Error('Pilih nominal dulu'); await call('map', { id: r.supplier_product_id, package_id: list.value }); d.close(); toast('Mapping disimpan'); await done(); }, ok);
 }
@@ -102,23 +136,24 @@ function mapDialog(r, done) {
 async function workspace(box) {
   const f = await call('sku_filters'); if (tab !== 'work' || !box.isConnected) return;
   const opts = (list, sel, all) => `<option value="">${all}</option>` + list.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
-  box.innerHTML = `<div class="grid" id="sum"></div>
-    <div class="chips" aria-label="Tahapan"><button class="chip" id="s1">1. Impor SKU</button><button class="chip" data-s="unmapped">2. Cocokkan</button><button class="chip" id="s3">3. Harga global</button><button class="chip" data-s="ready">4. Aktifkan</button><button class="chip" data-s="ready">5. Publikasikan</button></div>
+  const $ = s => box.querySelector(s); // hanya elemen halaman ini, respons lama tidak menimpa halaman baru
+  box.innerHTML = `<div class="stats" id="sum"></div>
+    <div class="steps-bar" aria-label="Tahapan kerja"><button class="chip" id="s1"><b>1</b> Impor SKU</button><button class="chip" data-s="unmapped"><b>2</b> Cocokkan</button><button class="chip" id="s3"><b>3</b> Harga global</button><button class="chip" data-s="ready"><b>4</b> Aktifkan</button><button class="chip" data-s="ready"><b>5</b> Publikasikan</button></div>
     <div id="out"></div>
-    <form class="filters" id="flt"><input type="search" name="q" value="${esc(W.q)}" placeholder="Cari SKU, produk, atau game" aria-label="Cari SKU">
+    <form class="filters panel" id="flt"><input type="search" name="q" value="${esc(W.q)}" placeholder="Cari SKU, produk, atau game" aria-label="Cari SKU">
+      <select name="status" aria-label="Status"><option value="">Semua status</option>${FILTERS.map(([g, list]) => `<optgroup label="${g}">${list.map(([v, t]) => `<option value="${v}" ${v === W.status ? 'selected' : ''}>${t}</option>`).join('')}</optgroup>`).join('')}</select>
       <select name="supplier" aria-label="Supplier">${opts(f.suppliers.map(s => [s.id, s.name]), W.supplier, 'Semua supplier')}</select>
-      <select name="game" aria-label="Game">${opts(f.games.map(g => [g, g]), W.game, 'Semua game')}</select>
+      <select name="game" aria-label="Game atau operator">${opts(f.games.map(g => [g, g]), W.game, 'Semua game / operator')}</select>
       <select name="category" aria-label="Kategori supplier">${opts(f.categories.map(c => [c, c]), W.category, 'Semua kategori')}</select>
-      <select name="status" aria-label="Status">${opts(Object.entries(FILTERS).slice(1), W.status, 'Semua status')}</select>
       <button class="btn">Cari</button></form>
-    <div class="row"><label><input type="checkbox" id="all"> Semua hasil filter (pilih satu game, maks. 1000)</label>
-      <span><button class="chip" data-b="approve">Setujui mapping</button> <button class="chip" data-b="activate">Aktifkan</button> <button class="chip" data-b="publish">Publikasikan</button> <button class="chip" data-b="deactivate">Nonaktifkan</button></span></div>
-    <div id="rows"></div><div class="row"><button class="chip" id="prev">Sebelumnya</button><span id="pos"></span><button class="chip" id="next">Berikutnya</button></div>`;
+    <div class="bulk panel"><label><input type="checkbox" id="all"> Semua hasil filter <small>pilih satu game, maks. 1.000</small></label>
+      <div class="actions"><button class="btn" data-b="approve">Setujui pemetaan</button><button class="chip" data-b="activate">Aktifkan</button><button class="chip" data-b="publish">Publikasikan</button><button class="chip" data-b="deactivate">Nonaktifkan</button></div></div>
+    <div id="rows"></div><div class="pager"><button class="chip" id="prev">Sebelumnya</button><span id="pos"></span><button class="chip" id="next">Berikutnya</button></div>`;
   let rows = [], total = 0, seq = 0;
   const summary = async () => {
     const s = await call('sku_summary');
-    $('#sum').innerHTML = [['unmapped','Belum dipetakan'],['mapped','Sudah dipetakan'],['noprice','Belum punya harga'],['ready','Siap dijual'],['published','Dipublikasikan']]
-      .map(([k, t]) => `<button class="card" data-s="${k}"><p>${t}</p><h3>${Number(s[k]).toLocaleString('id-ID')}</h3></button>`).join('') + `<p>Dari ${Number(s.available).toLocaleString('id-ID')} SKU tersedia (${Number(s.total).toLocaleString('id-ID')} total)${s.below ? `, ${s.below} di bawah modal` : ''}.</p>`;
+    $('#sum').innerHTML = [['unmapped','Belum dipetakan','y'],['mapped','Sudah dipetakan','g'],['noprice','Harga belum diatur','y'],['ready','Siap ditampilkan','y'],['published','Sudah tampil di katalog','g']]
+      .map(([k, t, c]) => `<button class="stat ${s[k] ? c : 'n'}" data-s="${k}"><span>${t}</span><strong>${num(s[k])}</strong></button>`).join('') + `<p class="note">Dari ${num(s.available)} SKU tersedia (${num(s.total)} total)${s.below ? `, ${num(s.below)} di bawah modal` : ''}.</p>`;
     bindStatus($('#sum'));
   };
   const load = async () => {
@@ -129,18 +164,19 @@ async function workspace(box) {
     if (mine !== seq || !box.isConnected) return;
     if (!r.rows.length && W.offset) { W.offset = Math.max(0, W.offset - 50); return load(); }
     rows = r.rows; total = r.total;
+    const filtered = W.q || W.supplier || W.game || W.category || W.status;
     $('#pos').textContent = total ? `${W.offset + 1}–${W.offset + rows.length} dari ${total.toLocaleString('id-ID')}` : '0 SKU';
     $('#prev').disabled = !W.offset; $('#next').disabled = W.offset + rows.length >= total;
-    $('#rows').innerHTML = !rows.length ? empty('Tidak ada SKU untuk filter ini.') : `<div class="tbl"><table><thead><tr><th><input type="checkbox" id="page" aria-label="Pilih semua di halaman ini"></th><th>SKU supplier</th><th>Mapping</th><th>Modal</th><th>Harga jual</th><th>Margin</th><th>Status</th></tr></thead><tbody>${rows.map((r, i) => {
+    $('#rows').innerHTML = !rows.length ? (filtered ? guide('Tidak ada SKU yang cocok', 'Ubah kata pencarian atau filter.', [['Tampilkan semua SKU', 'work']]) : guide('Belum ada SKU supplier', 'Sinkronkan katalog dari Melo untuk mengisi daftar ini.', [['Buka sinkronisasi', 'melo']])) : `<div class="tbl"><table><thead><tr><th><input type="checkbox" id="page" aria-label="Pilih semua di halaman ini"></th><th>SKU supplier</th><th>Pemetaan</th><th>Modal supplier</th><th>Harga jual</th><th>Margin</th><th>Status</th></tr></thead><tbody>${rows.map((r, i) => {
       const mapped = !!r.package_id, price = r.effective_price;
       return `<tr><td><input type="checkbox" data-c="${i}" aria-label="Pilih ${esc(r.supplier_sku)}"></td>
-        <td>${esc(r.name)}<small>${esc(r.game)} · ${esc(r.supplier_sku)} · ${esc(r.supplier_name)}</small></td>
-        <td>${mapped ? esc(r.package_label) : r.confidence ? `<b class="${r.confidence === 'cocok' ? 'ok' : 'warn'}">${r.confidence === 'cocok' ? 'Saran cocok' : 'Perlu dicek'}</b> ${esc(r.package_label ?? `${r.s_game} / ${r.s_product} / ${r.s_nominal}`)}<small>${esc(r.reason)}${r.variants > 1 ? ` · ${r.variants} SKU senama` : ''}</small>` : '-'}
+        <td data-l="Produk"><b>${esc(r.name)}</b><small>${esc(r.game)}</small><small>${esc(r.supplier_sku)} · ${esc(r.supplier_name)}</small></td>
+        <td data-l="Pemetaan">${mapped ? esc(r.package_label) : r.confidence ? `${r.confidence === 'cocok' ? badge('g', 'Saran cocok') : badge('y', 'Perlu dicek')} ${esc(r.package_label ?? `${r.s_game} / ${r.s_product} / ${r.s_nominal}`)}<small>${esc(r.reason)}${r.variants > 1 ? ` · ${r.variants} SKU senama` : ''}</small>` : '-'}
           <button class="chip mini" data-i="${i}" data-a="map">${mapped ? 'Ubah' : 'Pilih manual'}</button></td>
-        <td>${rp(r.supplier_cost)}</td>
-        <td>${price == null ? '-' : rp(price)}<small>${price == null ? 'belum ada' : esc(SOURCE[r.price_source] ?? '')}</small><button class="chip mini" data-i="${i}" data-a="price">Atur</button></td>
-        <td>${r.margin == null ? '-' : `${rp(r.margin)}<small>${r.margin_percent ?? 0}%</small>`}</td>
-        <td><span class="${r.status === 'published' ? 'ok' : r.status === 'below' ? 'warn' : ''}">${STATUS[r.status]}</span></td></tr>`;
+        <td data-l="Modal supplier">${rp(r.supplier_cost)}</td>
+        <td data-l="Harga jual">${price == null ? '-' : rp(price)}<small>${price == null ? 'belum diatur' : esc(SOURCE[r.price_source] ?? '')}</small><button class="chip mini" data-i="${i}" data-a="price">Atur</button></td>
+        <td data-l="Margin">${r.margin == null ? '-' : `${rp(r.margin)}<small>${r.margin_percent ?? 0}%</small>`}</td>
+        <td data-l="Status"><div class="tags">${r.available ? badge('g', 'Tersedia') : badge('n', 'Tidak tersedia')}${mapped ? badge('g', 'Sudah dipetakan') : badge('y', 'Belum dipetakan')}${badge(...STATUS[r.status])}</div></td></tr>`;
     }).join('')}</tbody></table></div>`;
     if ($('#page')) $('#page').onchange = e => $('#rows').querySelectorAll('[data-c]').forEach(c => c.checked = e.target.checked);
     $('#rows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => run(async () => {
@@ -150,16 +186,16 @@ async function workspace(box) {
     }, b));
   };
   const refresh = () => Promise.all([summary(), load()]);
-  const bindStatus = el => el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => run(() => { W.status = b.dataset.s; W.offset = 0; $('#flt [name=status]').value = W.status; return load(); }));
-  bindStatus(box.querySelector('.chips'));
+  const bindStatus = el => el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => run(() => { W.status = b.dataset.s; W.offset = 0; $('#flt [name=status]').value = W.status; mark(); return load(); }));
+  bindStatus(box.querySelector('.steps-bar'));
   $('#s1').onclick = e => run(async () => {
-    if (!confirm('Sinkronkan katalog dari Melo? Harga jual dan mapping tidak diubah.')) return;
+    if (!(await ask('Sinkronkan katalog dari Melo? Harga jual dan mapping tidak diubah.'))) return;
     const r = await syncAll(); if (!r) return;
     $('#out').innerHTML = `<div class="card">${r.total} SKU disinkronkan, ${r.baru} baru, ${r.harga_berubah} modal berubah${r.lengkap ? '' : '. Katalog tidak utuh, ulangi sinkron'}.</div>`;
     await refresh();
   }, e.target);
   $('#s3').onclick = () => run(globalRule);
-  $('#flt').onsubmit = e => { e.preventDefault(); Object.assign(W, Object.fromEntries(new FormData(e.target)), { offset: 0 }); run(load); };
+  $('#flt').onsubmit = e => { e.preventDefault(); Object.assign(W, Object.fromEntries(new FormData(e.target)), { offset: 0 }); mark(); run(load); };
   box.querySelectorAll('#flt select').forEach(s => s.onchange = () => $('#flt').requestSubmit());
   $('#prev').onclick = () => { W.offset = Math.max(0, W.offset - 50); run(load); };
   $('#next').onclick = () => { W.offset += 50; run(load); };
@@ -171,11 +207,11 @@ async function workspace(box) {
     if (!all && !picked.length) throw new Error(act === 'approve' ? 'Centang SKU yang punya saran mapping' : 'Centang SKU dulu');
     const scope = all ? `semua hasil filter game ${W.game}` : `${picked.length} SKU yang dicentang`;
     const unsure = picked.filter(r => r.confidence === 'cek').length;
-    const ask = { approve: `Setujui saran mapping untuk ${scope}?${all ? ' Hanya saran "cocok" yang disimpan.' : unsure ? ` PERHATIAN: ${unsure} di antaranya berstatus perlu dicek.` : ''}`,
+    const question = { approve: `Setujui saran mapping untuk ${scope}?${all ? ' Hanya saran "cocok" yang disimpan.' : unsure ? ` PERHATIAN: ${unsure} di antaranya berstatus perlu dicek.` : ''}`,
       activate: `Aktifkan ${scope}? Yang belum dipetakan atau belum punya harga valid dilewati.`,
       publish: `Publikasikan ${scope}? Game, produk, dan nominal terkait akan tampil di katalog publik. Hanya SKU aktif yang diproses.`,
       deactivate: `Nonaktifkan ${scope}? SKU hilang dari katalog.` }[act];
-    if (!confirm(ask)) return;
+    if (!(await ask(question))) return;
     const body = act === 'approve' ? { ...W, all, items: picked.map(r => ({ id: r.supplier_product_id, key: r.match_key })) } : { ...W, all, mode: act, ids: picked.map(r => r.supplier_product_id) };
     const res = await call(act === 'approve' ? 'approve' : 'state', body);
     toast(`${res.berhasil} SKU diproses, ${res.dilewati} dilewati`); $('#all').checked = false; await refresh();
@@ -184,22 +220,45 @@ async function workspace(box) {
 }
 
 async function draw() {
-  const box = $('#adm'); if (!box) return;
-  const mine = tab; box.innerHTML = '<div class="sk"></div>';
+  const root = document.querySelector('#adm'); if (!root) return;
+  const box = document.createElement('div'); box.className = 'page'; box.innerHTML = '<div class="sk"></div><div class="sk"></div>';
+  root.replaceChildren(box);
+  const mine = tab, $ = s => box.querySelector(s);
   try {
     if (tab === 'work') {
       await workspace(box);
     } else if (tab === 'stats') {
-      const { last, ...s } = await call('stats'); if (mine !== tab) return;
-      box.innerHTML = `<div class="grid">${Object.entries(s).map(([k, v]) => `<div class="card"><p>${k}</p><h2>${v}</h2></div>`).join('')}</div><p>${last ? `Sinkron terakhir: ${new Date(last.created_at).toLocaleString('id-ID')} (${last.status}) ${esc(last.details?.message || '')}` : 'Belum pernah sinkron.'}</p>`;
+      const [{ last, ...s }, sku] = await Promise.all([call('stats'), call('sku_summary').catch(() => null)]); if (!box.isConnected) return;
+      // [kunci data, label, halaman tujuan, warna bila lebih dari nol]
+      const card = ([v, label, go, tone]) => v === undefined ? '' : `<button class="stat ${v ? tone : 'n'}" data-go="${go}"><span>${label}</span><strong>${num(v)}</strong></button>`;
+      const group = (title, list) => `<h3 class="group">${title}</h3><div class="stats">${list.map(card).join('')}</div>`;
+      const next = !sku ? guide('Ringkasan SKU belum tersedia', 'Fungsi database alur SKU belum bisa dibaca. Pastikan migrasi 20261223040000 sudah dijalankan dan Edge Function sudah di-deploy.')
+        : !sku.total ? guide('Belum ada SKU supplier', 'Sinkronkan katalog Melo untuk mulai.', [['Buka sinkronisasi', 'melo']])
+        : sku.unmapped && !sku.mapped ? guide('Langkah berikutnya: petakan SKU', 'SKU supplier sudah masuk, tetapi belum dipetakan ke produk NOL PAY. Petakan SKU terlebih dahulu agar dapat diatur harga jual dan ditampilkan di katalog.', [['Petakan SKU', 'work:unmapped']])
+        : sku.noprice ? guide('Ada SKU tanpa harga jual', `${num(sku.noprice)} SKU tersedia belum punya harga. Atur harga global atau harga per SKU.`, [['Atur harga', 'work:noprice']])
+        : sku.ready ? guide('Ada SKU siap ditampilkan', `${num(sku.ready)} SKU sudah dipetakan dan punya harga valid, tetapi belum tampil di katalog.`, [['Aktifkan dan publikasikan', 'work:ready']]) : '';
+      box.innerHTML = `${next}
+        <div class="health">
+          <div class="panel"><h3>Koneksi Melo H2H</h3><p id="conn">${badge('n', 'Belum dicek')}</p><button class="chip" id="chk">Cek koneksi</button></div>
+          <div class="panel"><h3>Sinkronisasi terakhir</h3><p>${!last ? badge('n', 'Belum pernah') : badge(last.status === 'success' ? 'g' : 'r', last.status === 'success' ? 'Berhasil' : 'Gagal')} ${last ? new Date(last.created_at).toLocaleString('id-ID') : ''}</p>${last?.details?.message ? `<p>${esc(last.details.message)}</p>` : ''}<button class="chip" data-go="melo">Buka sinkronisasi</button></div>
+        </div>
+        ${group('SKU dan harga', [[sku?.total, 'Total SKU supplier', 'work', 'c'], [s['SKU tersedia'], 'SKU tersedia', 'work', 'c'], [s['SKU belum dipetakan'], 'Belum dipetakan', 'work:unmapped', 'y'], [s['SKU sudah dipetakan'], 'Sudah dipetakan', 'work:mapped', 'g'],
+          [s['SKU belum punya harga'], 'Harga belum diatur', 'work:noprice', 'y'], [s['SKU siap dijual'], 'Siap ditampilkan', 'work:ready', 'y'], [s['SKU dipublikasikan'], 'SKU tampil di katalog', 'work:published', 'g'], [s['SKU di bawah modal'], 'Di bawah modal', 'work:below', 'r'],
+          [s['Harga jual aktif'], 'Harga jual aktif', 'price', 'g'], [s['Mapping SKU'], 'Total pemetaan', 'work:mapped', 'c']])}
+        ${group('Katalog', [[s['Total game'], 'Total game', 'np_games', 'c'], [s['Game aktif'], 'Game aktif', 'np_games', 'g'], [s['Produk aktif'], 'Produk aktif', 'np_game_products', 'g'], [s['Paket nominal'], 'Paket nominal', 'np_game_packages', 'c'],
+          [s['Katalog publik'], 'Nominal di katalog publik', 'public', 'g'], [s['Supplier aktif'], 'Supplier aktif', 'np_suppliers', 'g']])}`;
+      $('#chk').onclick = e => run(async () => {
+        try { const r = await call('check'); $('#conn').innerHTML = `${badge('g', 'Terhubung')} Tier ${esc(r.tier.name)}, saldo ${rp(r.h2h_balance)}, ${r.is_sandbox_mode ? 'Sandbox' : 'Production'}`; }
+        catch (x) { $('#conn').innerHTML = `${badge('r', 'Gagal')} ${esc(x.message)}`; throw x; }
+      }, e.target);
     } else if (tab === 'account') {
-      box.innerHTML = `<form id="pw" class="card"><h3>Ganti kata sandi</h3>${pwField('current', 'Kata sandi lama', 'current-password')}${pwField('password', 'Kata sandi baru (minimal 12 karakter)', 'new-password')}${pwField('confirm', 'Ulangi kata sandi baru', 'new-password')}<p><button class="btn">Ganti kata sandi</button></p></form>`;
+      box.innerHTML = `<form id="pw" class="panel narrow"><h3>Ganti kata sandi</h3>${pwField('current', 'Kata sandi lama', 'current-password')}${pwField('password', 'Kata sandi baru (minimal 12 karakter)', 'new-password')}${pwField('confirm', 'Ulangi kata sandi baru', 'new-password')}<p><button class="btn">Ganti kata sandi</button></p></form>`;
       $('#pw').onsubmit = e => { e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)); run(async () => {
         if (v.password !== v.confirm) throw new Error('Ulangan kata sandi tidak sama');
         await call('password', { current: v.current, password: v.password }); f.reset(); toast('Kata sandi diganti. Sesi lain sudah dikeluarkan.'); }, e.submitter); };
     } else if (tab === 'public') {
       const [data, g] = await Promise.all([publicRows(), listAll('np_games')]);
-      if (mine !== tab) return;
+      if (!box.isConnected) return;
       const names = new Map(g.map(x => [x.id, x.name]));
       let shown = 0;
       box.innerHTML = `<p>${data.length} nominal dibaca halaman publik.</p><div id="pub"></div><p><button class="chip" id="pubmore">Muat lagi</button></p>`;
@@ -208,11 +267,11 @@ async function draw() {
         $('#pubmore').hidden = shown >= data.length;
       };
       $('#pubmore').onclick = more; more();
-      if (!data.length) $('#pub').innerHTML = empty('Katalog publik masih kosong. Buka Kelola SKU untuk mapping, harga, aktivasi, dan publikasi.');
+      if (!data.length) $('#pub').innerHTML = guide('Katalog publik masih kosong', 'Nominal tampil setelah SKU dipetakan, punya harga valid, diaktifkan, dan dipublikasikan.', [['Buka Kelola SKU', 'work']]);
     } else if (tab === 'melo') {
-      box.innerHTML = `<p>Mode: CATALOG_SYNC_ONLY. Pengiriman order dikunci.</p><p><button class="btn" data-m="check">Cek koneksi</button> <button class="btn" data-m="sync">Sinkron katalog</button> <button class="btn" data-m="balance">Sinkron saldo</button></p><div id="out"></div>`;
+      box.innerHTML = `<div class="panel"><h3>Melo H2H</h3><p>${badge('n', 'CATALOG_SYNC_ONLY')} Pengiriman order dikunci.</p><div class="actions"><button class="btn" data-m="check">Cek koneksi</button><button class="chip" data-m="sync">Sinkron katalog</button><button class="chip" data-m="balance">Sinkron saldo</button></div></div><div id="out"></div>`;
       box.querySelectorAll('[data-m]').forEach(b => b.onclick = () => run(async () => {
-        const a = b.dataset.m; if (a === 'sync' && !confirm('Sinkronkan katalog dari Melo?')) return;
+        const a = b.dataset.m; if (a === 'sync' && !(await ask('Sinkronkan katalog dari Melo?'))) return;
         $('#out').innerHTML = '<div class="card" role="status">Memproses, mohon tunggu…</div>';
         let r;
         try { r = a === 'sync' ? await syncAll() : await call(a); }
@@ -221,63 +280,92 @@ async function draw() {
         $('#out').innerHTML = `<div class="card">${a === 'check' ? `Terhubung. Tier ${esc(r.tier.name)}, saldo ${rp(r.h2h_balance)}, akun ${r.is_sandbox_mode ? 'Sandbox' : 'Production'}` : a === 'sync' ? `${r.total} SKU disinkronkan (${r.baru} baru, ${r.harga_berubah} harga modal berubah)${r.lengkap ? '' : '. Katalog dari Melo tidak utuh, sinkronkan ulang.'}` : `Saldo ${rp(r.h2h_balance)}`}</div>`;
       }, b));
     } else {
-      box.innerHTML = `<input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${FIELDS[tab] && tab !== 'np_suppliers' ? '<p><button class="btn" id="add">Tambah</button></p>' : ''}${tab === 'price' ? '<p><button class="chip" id="bulk">Aktivasi per game</button></p>' : ''}<div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
+      box.innerHTML = `<div class="toolbar"><input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${FIELDS[tab] && tab !== 'np_suppliers' ? '<button class="btn" id="add">Tambah</button>' : ''}${tab === 'price' ? '<button class="chip" id="bulk">Aktivasi per game</button>' : ''}</div><div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
       const isSku = mine === 'sku' || mine === 'price', size = isSku ? 50 : 200;
       let rows = [];
       const load = async more => {
-        const q = $('#aq')?.value, page = await call('list', { table: isSku ? 'sku' : mine, q, offset: more ? rows.length : 0 }); if (mine !== tab) return;
+        const q = $('#aq')?.value, page = await call('list', { table: isSku ? 'sku' : mine, q, offset: more ? rows.length : 0 }); if (!box.isConnected) return;
         rows = more ? rows.concat(page) : page;
         $('#more').hidden = page.length < size;
         $('#rows').innerHTML = rows.map((r, i) => {
-          if (!isSku) return `<div class="card row"><span>${esc(r.name)} ${r.is_active ? '' : '<small>(nonaktif)</small>'}${mine === 'np_price_rules' ? `<br><small>${SOURCE[r.applies_to]}: ${r.margin_percent}% + ${rp(r.fixed_margin)}, minimal ${rp(r.min_margin)}</small>` : ''}</span><button class="chip" data-i="${i}" data-a="edit">Edit</button></div>`;
+          if (!isSku) return `<div class="card row"><span>${esc(r.name)} ${r.is_active ? badge('g', 'Aktif') : badge('n', 'Nonaktif')}${mine === 'np_price_rules' ? `<br><small>${SOURCE[r.applies_to]}: ${r.margin_percent}% + ${rp(r.fixed_margin)}, minimal ${rp(r.min_margin)}</small>` : ''}</span><button class="chip" data-i="${i}" data-a="edit">Edit</button></div>`;
           const cost = +r.supplier_cost, price = r.effective_price == null ? null : +r.effective_price;
           const synced = r.last_synced_at ? new Date(r.last_synced_at).toLocaleString('id-ID') : 'belum pernah';
           return `<div class="card row"><span>${esc(r.game_name_raw)}: ${esc(r.supplier_product_name)}<br><small>${esc(r.supplier_sku)}, ${esc(r.supplier_name)}${r.supplier_active ? '' : ' (supplier nonaktif)'}, ${esc(r.supplier_status)}, sinkron ${synced}<br>Modal ${rp(cost)}${price == null ? ', belum ada harga' : `, jual ${rp(price)} (${SOURCE[r.price_source]}), margin ${rp(price - cost)} (${r.margin_percent ?? 0}%)`}${price != null && price < cost ? ' <b>Peringatan: di bawah modal</b>' : ''}<br>${r.publishable ? 'Tampil di katalog' : 'Tidak tampil'}${r.is_active ? ', SKU aktif' : ', SKU nonaktif'}. ${r.package_id ? 'Dipetakan: ' + esc(r.package_name) : 'Belum dipetakan'}</small></span>
             <span>${mine === 'price' ? `<button class="chip" data-i="${i}" data-a="price">Atur harga</button>` : `<button class="chip" data-i="${i}" data-a="map">Petakan</button> <button class="chip" data-i="${i}" data-a="${r.package_id ? 'unmap' : 'import'}">${r.package_id ? 'Lepas' : 'Impor'}</button>`}</span></div>`;
-        }).join('') || empty('Belum ada data.');
+        }).join('') || ($('#aq').value ? guide('Tidak ada hasil', 'Ubah kata pencarian lalu tekan Enter.') : guide(...(EMPTY[mine] ?? EMPTY.sku)));
         $('#rows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => run(async () => {
           const r = rows[b.dataset.i], a = b.dataset.a;
           if (a === 'edit') return modal('Edit', FIELDS[mine].split(' '), mine === 'np_price_rules' ? { ...r, target: `${r.applies_to}:${r.target_id ?? ''}` } : r, row => call('save', { table: mine, id: r.id, row }));
           const id = r.supplier_product_id;
           if (a === 'price') return modal(`Modal ${rp(r.supplier_cost)}`, ['selling_price', 'is_active'], { selling_price: r.custom_price, is_active: r.is_active }, v => call('price', { id, price: v.selling_price ?? '', active: v.is_active }));
           if (a === 'map') return modal('Petakan ke nominal', ['package_id'], {}, v => call('map', { id, package_id: v.package_id }));
-          if (a === 'unmap' && !confirm('Lepas mapping ini?')) return;
+          if (a === 'unmap' && !(await ask('Lepas mapping ini?'))) return;
           await call(a, { id }); toast('Berhasil'); await load();
         }, b));
       };
-      if ($('#bulk')) $('#bulk').onclick = () => run(() => modal('Aktivasi semua SKU satu game', ['game_id', 'is_active'], {}, async v => { const r = await call('bulk', { game_id: v.game_id, active: v.is_active }); alert(`${r.total} SKU diubah, ${r.dilewati} dilewati karena belum ada harga valid.`); }));
-      $('#aq').onkeydown = e => e.key === 'Enter' && run(() => load());
+      if ($('#bulk')) $('#bulk').onclick = () => run(() => modal('Aktivasi semua SKU satu game', ['game_id', 'is_active'], {}, async v => { const r = await call('bulk', { game_id: v.game_id, active: v.is_active }); toast(`${r.total} SKU diubah, ${r.dilewati} dilewati karena belum ada harga valid.`); }));
+      $('#aq').onkeydown = e => { if (e.key === 'Enter') run(() => load()); };
       $('#more').onclick = e => run(() => load(true), e.target);
       if ($('#add')) $('#add').onclick = () => run(() => modal('Tambah', FIELDS[mine].split(' '), { is_active: false, target: 'all:' }, row => call('save', { table: mine, row })));
       await load();
     }
   } catch (e) {
-    if (mine !== tab) return;
+    if (!box.isConnected) return;
     if (e.status === 401) return npAdmin();
-    box.innerHTML = empty(`${esc(e.message)}<br><button class="btn" id="again">Coba lagi</button>`);
+    box.innerHTML = empty(`${badge('r', 'Gagal dimuat')}<p>${esc(e.message)}</p><button class="btn" id="again">Coba lagi</button>`);
     $('#again').onclick = draw;
   }
 }
 
+const EMPTY = {
+  np_games: ['Belum ada game', 'Game dibuat (nonaktif) saat Anda menyetujui mapping di Kelola SKU, atau tambahkan lewat tombol Tambah.', [['Buka Kelola SKU', 'work']]],
+  np_game_categories: ['Belum ada kategori', 'Kategori mengelompokkan game di halaman publik. Tambahkan lewat tombol Tambah.'],
+  np_game_products: ['Belum ada produk', 'Produk dibuat saat mapping disetujui, atau tambahkan lewat tombol Tambah.', [['Buka Kelola SKU', 'work']]],
+  np_game_packages: ['Belum ada paket nominal', 'Paket dibuat saat mapping disetujui, atau tambahkan lewat tombol Tambah.', [['Buka Kelola SKU', 'work']]],
+  np_price_rules: ['Belum ada aturan harga', 'Tanpa aturan atau harga khusus, SKU belum punya harga jual.'],
+  np_suppliers: ['Belum ada supplier', 'Supplier terdaftar otomatis saat sinkronisasi pertama.', [['Buka sinkronisasi', 'melo']]],
+  sku: ['Belum ada SKU supplier', 'Sinkronkan katalog dari Melo untuk mengisi daftar ini.', [['Buka sinkronisasi', 'melo']]]
+};
+
 const onAdmin = () => location.hash.split('/')[1] === 'admin';
 const pwField = (name, label, autocomplete) => `<label>${label}<input name="${name}" type="password" autocomplete="${autocomplete}" maxlength="128" required></label>`;
 function loginForm() {
-  view.innerHTML = `<form id="login" class="glass"><h2>Masuk admin</h2><label>Email admin<input name="email" type="email" autocomplete="username" required></label>${pwField('password', 'Kata sandi admin', 'current-password')}<p><button class="btn">Masuk</button></p></form>`;
+  view.innerHTML = `<form id="login" class="auth"><div class="logo"><b>N</b>NOL PAY</div><h2>Masuk admin</h2><label>Email admin<input name="email" type="email" autocomplete="username" required></label>${pwField('password', 'Kata sandi admin', 'current-password')}<p><button class="btn">Masuk</button></p></form>`;
   $('#login').onsubmit = e => { e.preventDefault(); const body = Object.fromEntries(new FormData(e.target)); run(async () => { await call('login', body); if (onAdmin()) await npAdmin(); }, e.submitter); };
 }
 function setupForm() {
-  view.innerHTML = `<form id="setup" class="glass"><h2>Buat akun admin pertama</h2><p>Hanya untuk pemilik. Email diambil dari pengaturan server.</p>${pwField('token', 'Kunci setup', 'off')}${pwField('password', 'Kata sandi baru (minimal 12 karakter)', 'new-password')}${pwField('confirm', 'Ulangi kata sandi', 'new-password')}<p><button class="btn">Buat akun</button></p></form>`;
+  view.innerHTML = `<form id="setup" class="auth"><h2>Buat akun admin pertama</h2><p>Hanya untuk pemilik. Email diambil dari pengaturan server.</p>${pwField('token', 'Kunci setup', 'off')}${pwField('password', 'Kata sandi baru (minimal 12 karakter)', 'new-password')}${pwField('confirm', 'Ulangi kata sandi', 'new-password')}<p><button class="btn">Buat akun</button></p></form>`;
   $('#setup input[name=token]').maxLength = 512;
   $('#setup').onsubmit = e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); run(async () => {
     if (v.password !== v.confirm) throw new Error('Ulangan kata sandi tidak sama');
     await call('setup', { token: v.token, password: v.password }); toast('Akun dibuat. Silakan masuk.'); location.hash = '#/admin'; }, e.submitter); };
 }
 async function logout() {
-  try { await call('logout'); } catch (e) { if (e.status !== 401) return toast('Gagal keluar, sesi masih aktif. Coba lagi.'); }
+  try { await call('logout'); } catch (e) { if (e.status !== 401) return toast('Gagal keluar, sesi masih aktif. Coba lagi.', true); }
   tab = 'stats'; if (onAdmin()) npAdmin();
 }
 
 let visit = 0;
+// halaman "work:ready" berarti Kelola SKU dengan filter status "ready"
+function go(key) {
+  const [page, status = ''] = key.split(':');
+  tab = page; if (page === 'work') Object.assign(W, { q: '', supplier: '', game: '', category: '', status, offset: 0 });
+  mark(); draw(); scrollTo(0, 0);
+}
+function mark() {
+  const own = tab === 'work' && W.status ? `work:${W.status}` : tab, key = TITLES[own] ? own : tab;
+  document.querySelectorAll('.menu [data-go]').forEach(b => {
+    const on = b.dataset.go === key; b.classList.toggle('on', on);
+    if (on) { b.setAttribute('aria-current', 'page'); b.closest('details').open = true; } else b.removeAttribute('aria-current');
+  });
+  const title = document.querySelector('#title'); if (title) title.textContent = TITLES[key];
+}
+const theme = () => document.body.classList.toggle('is-admin', onAdmin());
+addEventListener('hashchange', theme);
+// admin.js dimuat setelah elemen <body> ada
+theme();
+
 window.npAdmin = async () => {
   const mine = ++visit, stale = () => mine !== visit || !onAdmin();
   document.querySelectorAll('dialog').forEach(d => d.remove());
@@ -294,8 +382,24 @@ window.npAdmin = async () => {
     return;
   }
   if (stale()) return;
-  view.innerHTML = `<h2>Control Center</h2><p>${esc(me.email)}</p><div class="adm"><aside class="chips" aria-label="Menu admin">${Object.entries(TABS).map(([k, v]) => `<button class="chip ${k === tab ? 'on' : ''}" data-t="${k}">${v}</button>`).join('')}<button class="chip" id="out-btn">Keluar</button></aside><section id="adm"></section></div>`;
-  view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; view.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  view.innerHTML = `<div class="nx">
+    <div class="scrim"></div>
+    <aside class="side" id="side" aria-label="Menu admin">
+      <div class="brand"><span class="logo"><b>N</b>NOL PAY</span><button class="iconbtn close" aria-label="Tutup menu">${icon('x')}</button></div>
+      <div class="menu" role="navigation">${MENU.map(([title, ic, items]) => `<details open><summary>${icon(ic)}<span>${title}</span>${icon('down')}</summary><div class="sub">${items.map(([k, label, hint]) => `<button data-go="${k}">${label}${hint ? `<small>${hint}</small>` : ''}</button>`).join('')}</div></details>`).join('')}</div>
+      <div class="me"><small>${esc(me.email)}</small><div class="actions"><button class="chip" id="out-btn">${icon('out')} Keluar</button><a class="chip" href="#/">Lihat situs</a></div></div>
+    </aside>
+    <div class="main">
+      <div class="top"><button class="iconbtn open" aria-label="Buka menu" aria-controls="side" aria-expanded="false">${icon('menu')}</button><h1 id="title"></h1>
+        <span class="mode" data-tip="Order pelanggan tidak diproses">Mode katalog</span><a class="chip" href="#/">Lihat situs</a></div>
+      <section id="adm"></section>
+    </div></div>`;
+  const shell = view.querySelector('.nx'), opener = shell.querySelector('.open');
+  const drawer = open => { shell.classList.toggle('open-menu', open); opener.setAttribute('aria-expanded', open); (open ? shell.querySelector('.close') : opener).focus(); };
+  opener.onclick = () => drawer(true);
+  shell.querySelector('.close').onclick = shell.querySelector('.scrim').onclick = () => drawer(false);
+  shell.onkeydown = e => { if (e.key === 'Escape' && shell.classList.contains('open-menu')) drawer(false); };
+  shell.onclick = e => { const g = e.target.closest('[data-go]'); if (!g) return; if (shell.classList.contains('open-menu')) drawer(false); go(g.dataset.go); };
   $('#out-btn').onclick = logout;
-  draw();
+  mark(); draw();
 };
