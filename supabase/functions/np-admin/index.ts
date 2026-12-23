@@ -189,7 +189,8 @@ Deno.serve(async (req) => {
       const from = Math.max(0, Math.trunc(Number(b.offset) || 0));
       if (b.table === "sku") {
         let q = db.from("np_sku_pricing").select("*").order("game_name_raw").order("supplier_product_id").range(from, from + 49);
-        const s = String(b.q ?? "").replace(/[^\w .-]/g, "");
+        const s = String(b.q ?? "").trim().replace(/[^\w .-]+/g, "%"); // karakter seperti / ( ) menjadi wildcard, bukan dibuang
+        if (b.game) q = q.eq("game_name_raw", String(b.game)); // nama persis: Bigo Live tidak tercampur varian lain
         if (s) q = q.or(`supplier_product_name.ilike.%${s}%,game_name_raw.ilike.%${s}%,supplier_sku.ilike.%${s}%`);
         out = must(await q);
       } else {
