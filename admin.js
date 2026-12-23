@@ -14,7 +14,7 @@ const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON
 const MENU = [
   ['Dashboard', 'home', [['stats', 'Dashboard']]],
   ['Katalog', 'game', [['np_game_categories', 'Kategori'], ['classify', 'Klasifikasi', 'Kategori & gambar produk'], ['np_games', 'Game & Produk'], ['np_game_products', 'Jenis layanan / varian'], ['np_game_packages', 'Paket & Nominal'], ['public', 'Katalog Publik']]],
-  ['Supplier', 'truck', [['np_suppliers', 'Supplier'], ['melo', 'Sinkronisasi SKU', 'Melo H2H'], ['sku', 'Daftar SKU supplier'], ['meta', 'Klasifikasi SKU'], ['notif', 'Notifikasi harga'], ['work', 'Pemetaan Produk', 'Cocokkan, aktifkan, publikasikan'], ['work:unmapped', 'Belum dipetakan'], ['work:ready', 'Siap dipublikasikan']]],
+  ['Supplier', 'truck', [['np_suppliers', 'Supplier'], ['melo', 'Sinkronisasi SKU', 'Melo H2H'], ['sku', 'Daftar SKU supplier'], ['meta', 'Klasifikasi SKU'], ['notif', 'Notifikasi harga'], ['analysis', 'Analisis Harga & Kompetitor'], ['work', 'Pemetaan Produk', 'Cocokkan, aktifkan, publikasikan'], ['work:unmapped', 'Belum dipetakan'], ['work:ready', 'Siap dipublikasikan']]],
   ['Harga', 'tag', [['np_price_rules', 'Aturan Harga'], ['price', 'Harga Jual']]],
   ['Riwayat & Monitoring', 'clock', [['logs', 'Riwayat & Monitoring']]],
   ['Pengaturan', 'user', [['account', 'Akun admin']]]
@@ -137,6 +137,73 @@ function mapDialog(r, done) {
   q.value = r.game; q.onkeydown = e => { if (e.key === 'Enter') find(); }; find();
   cancel.onclick = () => d.close();
   ok.onclick = () => run(async () => { if (!list.value) throw new Error('Pilih nominal dulu'); await call('map', { id: r.supplier_product_id, package_id: list.value }); d.close(); toast('Mapping disimpan'); await done(); }, ok);
+}
+
+async function analysisPage(box) {
+  const rp = v => v == null ? '—' : (v < 0 ? '−Rp' : 'Rp') + num(Math.abs(+v));
+  const when = v => v ? new Date(v).toLocaleString('id-ID') : '—';
+  box.innerHTML = `<div class="actions"><input name="q" placeholder="Game atau produk"><select name="supplier"><option value="">Semua supplier</option></select>
+    <select name="filter"><option value="">Semua produk</option><option value="review">Harga jual perlu ditinjau</option><option value="up">Modal terakhir naik</option><option value="down">Modal terakhir turun</option><option value="single">Belum ada pembanding</option></select></div>
+    <div id="sup"></div><div id="list"></div><div class="actions"><button class="chip" id="prev">Sebelumnya</button><button class="chip" id="next">Berikutnya</button></div><div id="detail"></div>`;
+  const $ = s => box.querySelector(s); let offset = 0, seq = 0, opened = 0, rows = [];
+  const load = async () => {
+    const mine = ++seq; $('#list').textContent = 'Memuat…';
+    try {
+      const r = await call('price_list', { ...Object.fromEntries([...box.querySelectorAll('[name=q],[name=supplier],[name=filter]')].map(e => [e.name, e.value.trim()])), offset });
+      if (mine !== seq) return;
+      rows = r.rows;
+      const sel = $('[name=supplier]');
+      if (sel.length === 1) r.suppliers.forEach(s => sel.add(new Option(s.name, s.name)));
+      $('#sup').innerHTML = r.suppliers.map(s => `<p><small>${esc(s.name)}: ${num(s.found)} SKU, ${num(s.available)} tersedia, ${num(s.noprice)} tanpa harga. Sinkron terakhir ${when(s.synced)}.</small></p>`).join('') + '<p><small>24×7: belum terintegrasi.</small></p>';
+      $('#prev').disabled = !offset; $('#next').disabled = offset + 30 >= r.total;
+      $('#list').innerHTML = rows.map((x, i) => `<button class="chip" data-i="${i}" style="display:block;width:100%;text-align:left;margin:6px 0;border-radius:12px;height:auto">${esc(x.title)}<br><small>Modal ${rp(x.cost)}, jual ${rp(x.sell)}, ${x.suppliers} supplier berharga</small></button>`).join('') || 'Tidak ada produk terpetakan untuk filter ini.';
+    } catch (e) { if (mine === seq) $('#list').textContent = 'Gagal memuat: ' + e.message; }
+  };
+  const open = async (x, note = '') => {
+    const mine = ++opened, d = $('#detail'); d.textContent = 'Memuat…';
+    try {
+      const r = await call('price_detail', { package_id: x.package_id }); if (mine !== opened) return;
+      d.innerHTML = `<h2>${esc(x.title)}</h2><p role="status" id="msg">${esc(note)}</p>
+        <div style="overflow-x:auto"><table><tr><th>Supplier</th><th>SKU</th><th>Modal</th><th>Status</th><th>Sumber dan waktu</th></tr>
+        ${r.offers.map(o => `<tr><td>${esc(o.supplier)}</td><td>${esc(o.sku || '—')}${o.name ? `<br><small>${esc(o.name)}</small>` : ''}</td><td>${o.cost == null ? 'Harga belum tersedia' : rp(o.cost)}</td><td>${o.available ? 'Tersedia' : 'Tidak tersedia'}</td><td>${esc(o.source)}<br><small>${when(o.updated_at)}</small></td></tr>`).join('')}</table></div>
+        <p>Modal utama ${rp(x.cost)}. Termurah ${rp(x.lo)}, tertinggi ${rp(x.hi)}, selisih ${x.lo == null ? '—' : rp(x.hi - x.lo)}.<br>Harga jual saat ini ${rp(x.sell)}.</p>
+        ${x.cost == null ? '<p>Belum ada SKU API yang dipetakan, jadi harga jual tidak bisa disimpan.</p>' : `<h3>Simulasi harga jual</h3>
+        <div class="actions">${[10000, 20000, 30000].map(v => `<button class="chip" data-add="${v}">+${rp(v)}</button>`).join('')}${[5, 10].map(v => `<button class="chip" data-add="${Math.ceil(x.cost * v / 100)}">+${v}%</button>`).join('')}</div>
+        <div class="actions"><input id="sell" type="number" placeholder="Harga jual"><input id="rpm" type="number" placeholder="Target margin Rp"><input id="pct" type="number" placeholder="Target margin %"></div>
+        <p id="sim"></p><p><small>Ini simulasi dari modal supplier utama, bukan jaminan harga pasar.</small></p><button class="chip" id="save">Simpan harga jual</button>`}
+        <h3>Tambah harga pembanding</h3><div class="actions"><input id="s_name" placeholder="Nama supplier"><input id="s_sku" placeholder="SKU (opsional)"><input id="s_cost" type="number" placeholder="Harga modal (boleh kosong)"><input id="s_src" placeholder="Sumber data"><label><input id="s_ok" type="checkbox" checked> Tersedia</label><label><input id="s_same" type="checkbox"> Game, nominal, wilayah, dan jenis sama</label><button class="chip" id="add">Simpan pembanding</button></div>
+        <h3>Riwayat</h3>${r.history.map(h => `<p><small>${when(h.at)}, ${esc(h.label)}: ${rp(h.price)}</small></p>`).join('') || '<p>Belum ada riwayat.</p>'}`;
+      const q = s => d.querySelector(s);
+      const sim = v => { q('#sim').textContent = v > 0 ? `Jual ${rp(v)}, margin ${rp(v - x.cost)} (${((v - x.cost) / x.cost * 100).toFixed(2).replace('.', ',')}%)` : ''; };
+      const set = v => { q('#sell').value = v; sim(v); };
+      if (x.cost != null) {
+        set(x.sell > 0 ? +x.sell : '');
+        d.querySelectorAll('[data-add]').forEach(b => b.onclick = () => set(+x.cost + +b.dataset.add));
+        q('#sell').oninput = e => sim(+e.target.value);
+        q('#rpm').oninput = e => set(e.target.value === '' ? '' : +x.cost + Math.round(+e.target.value));
+        q('#pct').oninput = e => set(e.target.value === '' ? '' : Math.ceil(x.cost * (100 + +e.target.value) / 100));
+        q('#save').onclick = async () => {
+          const v = +q('#sell').value;
+          if (!(v > 0)) { q('#msg').textContent = 'Isi harga jual dulu.'; return; }
+          try { await call('price', { id: x.supplier_product_id, price: String(v), active: x.is_active }); x.sell = v; await load(); await open(x, 'Harga jual disimpan.'); }
+          catch (e) { q('#msg').textContent = e.message; }
+        };
+      }
+      q('#add').onclick = async () => {
+        if (!q('#s_same').checked) { q('#msg').textContent = 'Pastikan dan centang bahwa spesifikasinya sama.'; return; }
+        try {
+          await call('quote_add', { package_id: x.package_id, supplier_name: q('#s_name').value, sku: q('#s_sku').value, cost: q('#s_cost').value, source: q('#s_src').value, available: q('#s_ok').checked });
+          await load(); await open(rows.find(y => y.package_id === x.package_id) || x, 'Pembanding disimpan.');
+        } catch (e) { q('#msg').textContent = e.message; }
+      };
+      d.scrollIntoView();
+    } catch (e) { if (mine === opened) d.textContent = 'Gagal memuat: ' + e.message; }
+  };
+  box.querySelectorAll('[name]').forEach(e => e.onchange = () => { offset = 0; load(); });
+  $('#prev').onclick = () => { offset -= 30; load(); };
+  $('#next').onclick = () => { offset += 30; load(); };
+  $('#list').onclick = e => { const b = e.target.closest('[data-i]'); if (b) open(rows[b.dataset.i]); };
+  await load();
 }
 
 async function notifPage(box) {
@@ -315,7 +382,9 @@ async function draw() {
   root.replaceChildren(box);
   const mine = tab, $ = s => box.querySelector(s);
   try {
-    if (tab === 'notif') {
+    if (tab === 'analysis') {
+      await analysisPage(box);
+    } else if (tab === 'notif') {
       await notifPage(box);
     } else if (tab === 'meta') {
       await metaPage(box);
