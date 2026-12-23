@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { changePassword, guardRequest, HttpError, login, logout, requireAdmin, setup } from "./auth.ts";
+import { melo, supplierId, syncCatalog } from "./melo.ts";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-const cors = { "Access-Control-Allow-Origin": "https://nolpay.vercel.app", "Access-Control-Allow-Headers": "authorization,apikey,content-type,x-client-info" };
 const COLS: Record<string,string> = {
   np_games: "name,slug,category_id,publisher,logo_url,banner_url,description,is_active,sort_order",
   np_game_categories: "name,slug,sort_order,is_active",
@@ -11,45 +12,6 @@ const COLS: Record<string,string> = {
 const must = (r: any) => { if (r.error) throw new Error(r.error.message); return r.data; };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || crypto.randomUUID().slice(0, 8);
 
-async function melo(path: string) {
-  const res = await fetch("https://api.melostore.id/api/v1/h2h" + path, { signal: AbortSignal.timeout(20000), headers: {
-    Accept: "application/json", "X-API-Key": Deno.env.get("H2H_API_KEY") ?? "", "X-Secret-Key": Deno.env.get("H2H_SECRET_KEY") ?? "" } });
-  const body = await res.json().catch(() => null);
-  if (!res.ok || !body?.success) throw new Error(`Melo HTTP ${res.status}: ${body?.message ?? "respons tidak dikenali"}`);
-  return body;
-}
-async function supplier() {
-  const found = must(await db.from("np_suppliers").select("id").ilike("code", "melo%").limit(1));
-  return found[0]?.id ?? must(await db.from("np_suppliers").insert({ name: "Melo H2H", code: "melo", api_base_url: "https://api.melostore.id" }).select("id").single()).id;
-}
-async function sync() {
-  const sid = await supplier(), start = new Date().toISOString(), old = new Map();
-  for (let i = 0;; i += 1000) {
-    const rows = must(await db.from("np_supplier_products").select("id,supplier_sku,supplier_cost").eq("supplier_id", sid).order("id").range(i, i + 999));
-    rows.forEach((r: any) => old.set(r.supplier_sku, r));
-    if (rows.length < 1000) break;
-  }
-  let cursor = "", total = 0;
-  do {
-    const { data, meta } = await melo("/pricelists?limit=500" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
-    const brands = new Map((meta.brands ?? []).map((b: any) => [b.id, b.name]));
-    if (data.length) must(await db.from("np_supplier_products").upsert(data.map((p: any) => ({
-      supplier_id: sid, supplier_sku: p.sku_code, supplier_product_name: p.name, package_name_raw: p.name,
-      game_name_raw: brands.get(p.brand_id) ?? p.category_name, supplier_cost: p.price,
-      supplier_status: p.status === "active" ? "available" : "unavailable",
-      raw_data: { ...p, form: meta.inquiry_forms?.[p.inquiry_form_key] ?? null }, last_synced_at: start,
-    })), { onConflict: "supplier_id,supplier_sku" }));
-    const logs = data.filter((p: any) => old.has(p.sku_code) && +old.get(p.sku_code).supplier_cost !== p.price)
-      .map((p: any) => ({ supplier_product_id: old.get(p.sku_code).id, old_cost: old.get(p.sku_code).supplier_cost, new_cost: p.price }));
-    if (logs.length) must(await db.from("np_supplier_price_logs").insert(logs));
-    total += data.length;
-    const next = meta.pagination?.has_more ? meta.pagination.next_cursor : "";
-    if (next && next === cursor) throw new Error("Paginasi Melo tidak maju");
-    cursor = next;
-  } while (cursor);
-  if (total) must(await db.from("np_supplier_products").update({ supplier_status: "unknown" }).eq("supplier_id", sid).lt("last_synced_at", start));
-  return { total };
-}
 // buat game/produk/paket (nonaktif) dari satu SKU, lalu petakan
 async function importSku(id: string) {
   if (must(await db.from("np_package_supplier_map").select("id").eq("supplier_product_id", id)).length) throw new Error("SKU sudah dipetakan");
@@ -68,18 +30,28 @@ async function importSku(id: string) {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  const reply = (b: unknown, status = 200) => Response.json(b, { status, headers: cors });
+  const reply = (b: unknown, status = 200, headers: Record<string,string> = {}) =>
+    Response.json(b, { status, headers: { "Cache-Control": "no-store", ...headers } });
   let action = "";
+  const started = new Date();
+  const logMelo = async (type: string, status: string, details: Record<string, unknown>) => {
+    const r = await db.from("np_reconciliation_logs").insert({ reconciliation_type: type, status,
+      details: { ...details, started_at: started.toISOString(), finished_at: new Date().toISOString() } });
+    if (r.error) console.error("Gagal mencatat log Melo:", r.error.message);
+  };
   try {
-    const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-    if (!token) return reply({ error: "Silakan masuk" }, 401);
-    const { data: { user } } = await db.auth.getUser(token);
-    if (!user) return reply({ error: "Silakan masuk" }, 401);
-    const roles = must(await db.from("np_user_roles").select("role").eq("user_id", user.id).in("role", ["admin", "superadmin"]));
-    const profile = must(await db.from("np_profiles").select("account_status").eq("id", user.id).maybeSingle());
-    if (!roles.length || profile?.account_status !== "active") return reply({ error: "Bukan admin" }, 403);
+    guardRequest(req);
     const b = await req.json(); action = b.action;
+    if (action === "setup" || action === "login") {
+      const r: any = await (action === "setup" ? setup : login)(db, req, b);
+      return reply(r.body, 200, r.headers);
+    }
+    const { account, sessionId } = await requireAdmin(db, req);
+    if (action === "session") return reply({ email: account.email });
+    if (action === "logout" || action === "password") {
+      const r = action === "logout" ? await logout(db, sessionId) : await changePassword(db, req, account, b);
+      return reply(r.body, 200, r.headers);
+    }
     let out: any = { ok: true };
     if (action === "stats") {
       const n = async (t: string, f: any = {}) => { const r = await db.from(t).select("*", { count: "exact", head: true }).match(f); must(r); return r.count; };
@@ -92,7 +64,7 @@ Deno.serve(async (req) => {
       const from = Math.max(0, Math.trunc(Number(b.offset) || 0));
       if (b.table === "sku") {
         let q = db.from("np_supplier_products").select("id,supplier_sku,supplier_product_name,game_name_raw,supplier_cost,supplier_status,np_product_settings(selling_price,is_active),np_package_supplier_map(np_game_packages(name))").order("game_name_raw").order("id").range(from, from + 49);
-        const s = String(b.q ?? "").replace(/[^\w ]/g, "");
+        const s = String(b.q ?? "").replace(/[^\w .-]/g, "");
         if (s) q = q.or(`supplier_product_name.ilike.%${s}%,game_name_raw.ilike.%${s}%,supplier_sku.ilike.%${s}%`);
         out = must(await q);
       } else {
@@ -112,7 +84,7 @@ Deno.serve(async (req) => {
       const price = b.price === "" ? null : Number(b.price);
       if (price !== null && !(Number.isFinite(price) && price >= 0)) throw new Error("Harga jual harus berupa angka, tanpa titik atau koma");
       if (b.active && !(price! > 0 && price! >= +sp.supplier_cost)) throw new Error("Harga jual harus di atas 0 dan tidak di bawah modal");
-      must(await db.from("np_product_settings").upsert({ supplier_product_id: b.id, selling_price: price, is_active: !!b.active, updated_by: user.id }, { onConflict: "supplier_product_id" }));
+      must(await db.from("np_product_settings").upsert({ supplier_product_id: b.id, selling_price: price, is_active: !!b.active }, { onConflict: "supplier_product_id" }));
     } else if (action === "import") await importSku(b.id);
     else if (action === "unmap") must(await db.from("np_package_supplier_map").delete().eq("supplier_product_id", b.id));
     else if (action === "map") {
@@ -120,20 +92,24 @@ Deno.serve(async (req) => {
       const old = must(await db.from("np_package_supplier_map").select("id").eq("supplier_product_id", b.id).limit(1))[0];
       must(old ? await db.from("np_package_supplier_map").update({ package_id: b.package_id }).eq("id", old.id)
         : await db.from("np_package_supplier_map").insert({ supplier_product_id: b.id, package_id: b.package_id }));
-    } else if (action === "check") out = (await melo("/profile")).data;
-    else if (action === "balance") {
-      out = (await melo("/profile/balance")).data;
-      must(await db.from("np_supplier_balance_snapshots").insert({ supplier_id: await supplier(), balance: out.h2h_balance }));
+    } else if (action === "check") {
+      const p = (await melo("/profile")).data; // email dan webhook akun tidak diteruskan ke browser
+      out = { tier: { name: p.tier?.name }, h2h_balance: p.h2h_balance, is_sandbox_mode: p.is_sandbox_mode };
+    } else if (action === "balance") {
+      const d = (await melo("/profile/balance")).data;
+      out = { h2h_balance: d.h2h_balance, is_sandbox_mode: d.is_sandbox_mode };
+      must(await db.from("np_supplier_balance_snapshots").insert({ supplier_id: await supplierId(db), balance: d.h2h_balance }));
     } else if (action === "sync") {
-      out = await sync();
-      must(await db.from("np_reconciliation_logs").insert({ reconciliation_type: "melo_sync", status: "success", details: out }));
+      out = await syncCatalog(db);
+      await logMelo("melo_sync", "success", out);
     } else throw new Error("Aksi tidak dikenal");
     if (!["stats", "list", "check"].includes(action))
-      must(await db.from("np_admin_logs").insert({ admin_id: user.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : null) }));
+      must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : null) }));
     return reply(out);
   } catch (e) {
     const message = (e as Error).message;
-    if (action === "sync") await db.from("np_reconciliation_logs").insert({ reconciliation_type: "melo_sync", status: "error", details: { message } });
-    return reply({ error: message }, 400);
+    if (["check", "balance", "sync"].includes(action) && !(e instanceof HttpError))
+      await logMelo(action === "sync" ? "melo_sync" : "melo_" + action, "error", { message });
+    return e instanceof HttpError ? reply({ error: message }, e.status, e.headers) : reply({ error: message }, 400);
   }
 });
