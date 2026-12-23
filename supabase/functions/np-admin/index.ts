@@ -100,10 +100,10 @@ Deno.serve(async (req) => {
       out = { h2h_balance: d.h2h_balance, is_sandbox_mode: d.is_sandbox_mode };
       must(await db.from("np_supplier_balance_snapshots").insert({ supplier_id: await supplierId(db), balance: d.h2h_balance }));
     } else if (action === "sync") {
-      out = await syncCatalog(db);
-      await logMelo("melo_sync", "success", out);
+      out = await syncCatalog(db, b);
+      if (out.done) await logMelo("melo_sync", "success", { total: out.total, lengkap: out.lengkap });
     } else throw new Error("Aksi tidak dikenal");
-    if (!["stats", "list", "check"].includes(action))
+    if (!["stats", "list", "check"].includes(action) && out.done !== false)
       must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : null) }));
     return reply(out);
   } catch (e) {
