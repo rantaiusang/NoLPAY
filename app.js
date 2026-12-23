@@ -3,6 +3,13 @@ const view = $('#view'), cfg = window.NP_CONFIG || {};
 const db = cfg.url && cfg.anonKey && window.supabase ? supabase.createClient(cfg.url, cfg.anonKey) : null;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const rp = n => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
+// nama nominal apa adanya dari katalog, hanya kata "Diamond(s)" yang dimiringkan
+const packName = n => esc(n).replace(/diamonds?/gi, '<i>$&</i>');
+// ringkasan nominal di kartu: jumlah yang didapat beserta harganya, termurah dulu
+function priceList(packs) {
+  const list = [...packs].sort((a, b) => a.selling_price - b.selling_price), more = list.length - 4;
+  return `<span class="pricelist">${list.slice(0, 4).map(p => `<span><span>${packName(p.package_name)}</span><b>${rp(p.selling_price)}</b></span>`).join('')}${more > 0 ? `<small>${more} nominal lainnya</small>` : ''}</span>`;
+}
 const empty = t => `<div class="empty">${t}</div>`;
 const retry = t => empty(`<h3>${t}</h3><p>Daftar ini terisi otomatis setelah produk dipublikasikan.</p><button class="btn" data-retry>Coba lagi</button>`);
 
@@ -91,7 +98,7 @@ function cards(games) {
   return `<div class="grid products">${games.map(g => `<a class="card product" href="#/game/${encodeURIComponent(g.slug)}">
       ${media(gameImages(g), g.cat, g.name)}
       <span class="body">${g.cat ? `<small class="tag">${esc(g.cat.name)}</small>` : ''}<strong>${esc(g.name)}</strong>
-      <span class="from">Mulai <b>${rp(g.min)}</b></span><span class="stock">Tersedia</span></span></a>`).join('')}</div>`;
+      ${priceList(g.packs)}<span class="stock">Tersedia</span></span></a>`).join('')}</div>`;
 }
 
 const tiles = cats => `<div class="cats">${cats.map(c => `<a class="card cat" href="${catHref(c)}"><span class="ico">${catIcon(c)}</span><strong>${esc(c.name)}</strong></a>`).join('')}</div>`;
@@ -146,7 +153,7 @@ async function detail({ games }, slug, stale) {
   const groups = v ? v.names.map(n => [n.name, list.filter(p => v.of.get(p.package_id) === n.id)]).filter(x => x[1].length) : [];
   const rest = list.filter(p => !groups.some(x => x[1].includes(p)));
   if (rest.length) groups.push([groups.length ? 'Lainnya' : '', rest]);
-  const tile = p => `<button class="card pack" aria-pressed="false" data-p="${esc(p.package_id)}"><span>${esc(p.package_name)}</span><b>${rp(p.selling_price)}</b></button>`;
+  const tile = p => `<button class="card pack" aria-pressed="false" data-p="${esc(p.package_id)}"><span>${packName(p.package_name)}</span><b>${rp(p.selling_price)}</b></button>`;
   view.innerHTML = `<nav class="crumbs" aria-label="Jejak"><a href="#/katalog">Katalog</a>${g.cat ? `<span>/</span><a href="${catHref(g.cat)}">${esc(g.cat.name)}</a>` : ''}<span>/</span><span>${esc(g.name)}</span></nav>
     <div class="detail">
       <aside class="card summary"><div id="pic">${media(gameImages(g), g.cat, g.name)}</div>
@@ -165,13 +172,13 @@ async function detail({ games }, slug, stale) {
     const bad = inputs().find(i => !i.checkValidity() || (i.required && !i.value.trim()));
     if (bad) { bad.focus(); return $('#check').innerHTML = empty('Lengkapi data tujuan dulu.'); }
     if (!chosen) return $('#check').innerHTML = empty('Pilih nominal dulu.');
-    $('#check').innerHTML = `<div class="card"><h3>${esc(g.name)}</h3><p>${inputs().map(i => `${esc(i.labels[0].textContent)}: ${esc(i.value)}`).join('<br>')}</p><p class="price">${esc(chosen.package_name)}, ${rp(chosen.selling_price)}</p><p>Pembayaran belum aktif. Belum ada pesanan yang dibuat.</p></div>`;
+    $('#check').innerHTML = `<div class="card"><h3>${esc(g.name)}</h3><p>${inputs().map(i => `${esc(i.labels[0].textContent)}: ${esc(i.value)}`).join('<br>')}</p><p class="price">${packName(chosen.package_name)}, ${rp(chosen.selling_price)}</p><p>Pembayaran belum aktif. Belum ada pesanan yang dibuat.</p></div>`;
   };
   view.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
     view.querySelectorAll('[data-p]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
     const p = chosen = list.find(x => x.package_id === b.dataset.p);
     $('#check').innerHTML = '';
-    $('#sum').textContent = `${p.package_name}: ${rp(p.selling_price)} (belum termasuk biaya pembayaran)`;
+    $('#sum').innerHTML = `${packName(p.package_name)}: ${rp(p.selling_price)} (belum termasuk biaya pembayaran)`;
     // gambar mengikuti varian bila supplier memberi gambar untuk nominal ini
     $('#pic').innerHTML = media([p.image_url, ...gameImages(g)], g.cat, g.name);
   });
