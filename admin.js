@@ -1,4 +1,5 @@
-const TABS = { stats:'Ringkasan', np_games:'Game', np_game_categories:'Kategori', np_game_products:'Produk', np_game_packages:'Nominal', sku:'SKU & harga', np_suppliers:'Supplier', melo:'Melo' };
+const TABS = { stats:'Dashboard', np_games:'Game', np_game_categories:'Kategori', np_game_products:'Produk', np_game_packages:'Paket', melo:'Melo', np_suppliers:'Supplier', sku:'SKU & mapping', price:'Harga jual', public:'Katalog publik' };
+const LABELS = { name:'Nama', slug:'Slug (kosongkan untuk otomatis)', category_id:'Kategori', publisher:'Publisher', logo_url:'URL logo', banner_url:'URL banner', description:'Deskripsi', sort_order:'Urutan', game_id:'Game', product_type:'Tipe produk', game_product_id:'Produk', nominal_value:'Nilai nominal', nominal_unit:'Satuan', display_order:'Urutan', package_id:'Nominal tujuan', selling_price:'Harga jual (Rp, angka saja)' };
 const FIELDS = { np_games:'name slug category_id publisher logo_url banner_url description sort_order is_active', np_game_categories:'name slug sort_order is_active',
   np_game_products:'game_id name slug product_type sort_order is_active', np_game_packages:'game_product_id name nominal_value nominal_unit display_order is_active', np_suppliers:'name is_active' };
 const FK = { category_id:'np_game_categories', game_id:'np_games', game_product_id:'np_game_products', package_id:'np_game_packages' };
@@ -8,17 +9,34 @@ async function call(action, extra = {}) {
   const { data, error } = await db.functions.invoke('np-admin', { body: { action, ...extra } });
   if (!error) return data;
   const body = await error.context?.json?.().catch(() => null);
-  throw new Error(body?.error || error.message);
+  throw Object.assign(new Error(body?.error || (error.name === 'FunctionsFetchError' ? 'Fungsi np-admin tidak bisa dihubungi. Periksa koneksi dan status deploy.' : error.message)), { status: error.context?.status });
+}
+// ambil semua halaman; berhenti bila server tidak memberi baris baru
+async function listAll(table) {
+  const all = new Map();
+  for (;;) {
+    const rows = await call('list', { table, offset: all.size }), before = all.size;
+    rows.forEach(r => all.set(r.id, r));
+    if (rows.length < 200 || all.size === before) return [...all.values()];
+  }
+}
+async function options(key) {
+  const rows = await listAll(FK[key]);
+  if (key !== 'package_id') return rows;
+  // nama nominal sering sama antar game, jadi sertakan nama game
+  const [prods, games] = await Promise.all([listAll('np_game_products'), listAll('np_games')]);
+  const byId = list => new Map(list.map(x => [x.id, x])), p = byId(prods), g = byId(games);
+  return rows.map(r => ({ id: r.id, name: `${g.get(p.get(r.game_product_id)?.game_id)?.name ?? '?'}: ${r.name}` }));
 }
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.role = 'status'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 4000); }
 async function run(fn, btn) { if (btn) btn.disabled = true; try { await fn(); } catch (e) { toast(e.message); } finally { if (btn) btn.disabled = false; } }
 
 async function modal(title, fields, row, save) {
   const inputs = await Promise.all(fields.map(async k => {
-    const v = row[k] ?? '';
+    const v = row[k] ?? '', label = LABELS[k] ?? k;
     if (k === 'is_active') return `<label><input type="checkbox" name="${k}" ${row[k] ? 'checked' : ''}> Aktif</label>`;
-    if (FK[k]) { const o = await call('list', { table: FK[k] }); return `<label>${k}<select name="${k}"><option value="">Pilih</option>${o.map(x => `<option value="${x.id}" ${x.id === v ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`; }
-    return `<label>${k}<input name="${k}" value="${esc(v)}"></label>`;
+    if (FK[k]) { const o = await options(k); return `<label>${label}<select name="${k}"><option value="">Pilih</option>${o.map(x => `<option value="${x.id}" ${String(x.id) === String(v) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`; }
+    return `<label>${label}<input name="${k}" value="${esc(v)}"></label>`;
   }));
   const d = document.createElement('dialog');
   d.innerHTML = `<form method="dialog"><h3>${title}</h3>${inputs.join('')}<p><button class="btn" value="ok">Simpan</button> <button class="chip" value="">Batal</button></p></form>`;
@@ -34,7 +52,11 @@ async function draw() {
   try {
     if (tab === 'stats') {
       const { last, ...s } = await call('stats'); if (mine !== tab) return;
-      box.innerHTML = `<div class="grid">${Object.entries(s).map(([k, v]) => `<div class="card"><p>${k}</p><h2>${v}</h2></div>`).join('')}</div><p>${last ? `Sinkron terakhir: ${new Date(last.created_at).toLocaleString('id-ID')} (${last.status}) ${esc(last.details.message || '')}` : 'Belum pernah sinkron.'}</p>`;
+      box.innerHTML = `<div class="grid">${Object.entries(s).map(([k, v]) => `<div class="card"><p>${k}</p><h2>${v}</h2></div>`).join('')}</div><p>${last ? `Sinkron terakhir: ${new Date(last.created_at).toLocaleString('id-ID')} (${last.status}) ${esc(last.details?.message || '')}` : 'Belum pernah sinkron.'}</p>`;
+    } else if (tab === 'public') {
+      const [c, g] = await Promise.all([db.from('np_public_catalog').select('package_id,package_name,game_id,selling_price,priority').gt('selling_price', 0).order('priority'), listAll('np_games')]);
+      if (c.error) throw c.error; if (mine !== tab) return;
+      box.innerHTML = `<p>Data yang dibaca halaman publik.</p>` + (c.data.map(r => `<div class="card row"><span>${esc(g.find(x => x.id === r.game_id)?.name ?? '?')}: ${esc(r.package_name)}</span><span class="price">${rp(r.selling_price)}</span></div>`).join('') || empty('Katalog publik masih kosong. Aktifkan game, produk, nominal, mapping, dan harga jual.'));
     } else if (tab === 'melo') {
       box.innerHTML = `<p>Mode: CATALOG_SYNC_ONLY. Pengiriman order dikunci.</p><p><button class="btn" data-m="check">Cek koneksi</button> <button class="btn" data-m="sync">Sinkron katalog</button> <button class="btn" data-m="balance">Sinkron saldo</button></p><div id="out"></div>`;
       box.querySelectorAll('[data-m]').forEach(b => b.onclick = () => run(async () => {
@@ -43,14 +65,18 @@ async function draw() {
         $('#out').innerHTML = `<div class="card">${a === 'check' ? `Terhubung. Tier ${esc(r.tier.name)}, saldo ${rp(r.h2h_balance)}, akun ${r.is_sandbox_mode ? 'Sandbox' : 'Production'}` : a === 'sync' ? `${r.total} SKU disinkronkan` : `Saldo ${rp(r.h2h_balance)}`}</div>`;
       }, b));
     } else {
-      box.innerHTML = `<input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${tab !== 'sku' && tab !== 'np_suppliers' ? '<p><button class="btn" id="add">Tambah</button></p>' : ''}<div id="rows"></div>`;
-      const load = async () => {
-        const rows = await call('list', { table: mine, q: $('#aq')?.value }); if (mine !== tab) return;
+      box.innerHTML = `<input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${FIELDS[tab] && tab !== 'np_suppliers' ? '<p><button class="btn" id="add">Tambah</button></p>' : ''}<div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
+      const isSku = mine === 'sku' || mine === 'price', size = isSku ? 50 : 200;
+      let rows = [];
+      const load = async more => {
+        const q = $('#aq')?.value, page = await call('list', { table: isSku ? 'sku' : mine, q, offset: more ? rows.length : 0 }); if (mine !== tab) return;
+        rows = more ? rows.concat(page) : page;
+        $('#more').hidden = page.length < size;
         $('#rows').innerHTML = rows.map((r, i) => {
-          if (mine !== 'sku') return `<div class="card row"><span>${esc(r.name)} ${r.is_active ? '' : '<small>(nonaktif)</small>'}</span><button class="chip" data-i="${i}" data-a="edit">Edit</button></div>`;
+          if (!isSku) return `<div class="card row"><span>${esc(r.name)} ${r.is_active ? '' : '<small>(nonaktif)</small>'}</span><button class="chip" data-i="${i}" data-a="edit">Edit</button></div>`;
           const s = [r.np_product_settings].flat()[0], m = [r.np_package_supplier_map].flat()[0], cost = +r.supplier_cost, margin = s?.selling_price != null ? s.selling_price - cost : null;
           return `<div class="card row"><span>${esc(r.game_name_raw)}: ${esc(r.supplier_product_name)}<br><small>${esc(r.supplier_sku)}, ${esc(r.supplier_status)}. Modal ${rp(cost)}${margin == null ? '' : `, jual ${rp(s.selling_price)}, margin ${rp(margin)} (${cost ? (margin / cost * 100).toFixed(1) : 0}%)`}${s?.is_active ? ', aktif' : ''}<br>${m ? 'Dipetakan: ' + esc(m.np_game_packages.name) : 'Belum dipetakan'}</small></span>
-            <span><button class="chip" data-i="${i}" data-a="price">Harga</button> <button class="chip" data-i="${i}" data-a="map">Petakan</button> <button class="chip" data-i="${i}" data-a="${m ? 'unmap' : 'import'}">${m ? 'Lepas' : 'Impor'}</button></span></div>`;
+            <span>${mine === 'price' ? `<button class="chip" data-i="${i}" data-a="price">Atur harga</button>` : `<button class="chip" data-i="${i}" data-a="map">Petakan</button> <button class="chip" data-i="${i}" data-a="${m ? 'unmap' : 'import'}">${m ? 'Lepas' : 'Impor'}</button>`}</span></div>`;
         }).join('') || empty('Belum ada data.');
         $('#rows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => run(async () => {
           const r = rows[b.dataset.i], a = b.dataset.a;
@@ -61,23 +87,46 @@ async function draw() {
           await call(a, { id: r.id }); toast('Berhasil'); await load();
         }, b));
       };
-      $('#aq').onkeydown = e => e.key === 'Enter' && run(load);
+      $('#aq').onkeydown = e => e.key === 'Enter' && run(() => load());
+      $('#more').onclick = e => run(() => load(true), e.target);
       if ($('#add')) $('#add').onclick = () => run(() => modal('Tambah', FIELDS[mine].split(' '), { is_active: false }, row => call('save', { table: mine, row })));
       await load();
     }
-  } catch (e) { if (mine === tab) box.innerHTML = empty(esc(e.message)); }
+  } catch (e) {
+    if (mine !== tab) return;
+    if (e.status === 401 || e.status === 403) return npAdmin();
+    box.innerHTML = empty(`${esc(e.message)}<br><button class="btn" id="again">Coba lagi</button>`);
+    $('#again').onclick = draw;
+  }
 }
 
+const onAdmin = () => location.hash.split('/')[1] === 'admin';
+async function logout() { await db.auth.signOut({ scope: 'local' }); if (onAdmin()) npAdmin(); }
+function loginForm(note = '') {
+  view.innerHTML = `<form id="login" class="glass"><h2>Masuk admin</h2>${note ? `<p>${note}</p>` : ''}<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Kata sandi<input name="password" type="password" autocomplete="current-password" required></label><p><button class="btn">Masuk</button></p></form>`;
+  $('#login').onsubmit = e => { e.preventDefault(); const body = Object.fromEntries(new FormData(e.target)); run(async () => { const { error } = await db.auth.signInWithPassword(body); if (error) throw error; if (onAdmin()) await npAdmin(); }, e.submitter); };
+}
+
+let visit = 0;
 window.npAdmin = async () => {
+  const mine = ++visit, stale = () => mine !== visit || !onAdmin();
   if (!db) return view.innerHTML = empty('Supabase belum dikonfigurasi.');
+  view.innerHTML = '<div class="sk" style="margin-top:32px" role="status" aria-label="Memeriksa akses"></div>';
   const { data: { session } } = await db.auth.getSession();
-  if (!session) {
-    view.innerHTML = `<form id="login" class="glass"><h2>Masuk admin</h2><label>Email<input name="email" type="email" required></label><label>Kata sandi<input name="password" type="password" required></label><p><button class="btn">Masuk</button></p></form>`;
-    $('#login').onsubmit = e => { e.preventDefault(); run(async () => { const { error } = await db.auth.signInWithPassword(Object.fromEntries(new FormData(e.target))); if (error) throw error; npAdmin(); }, e.submitter); };
+  if (stale()) return;
+  if (!session) return loginForm();
+  // server yang memutuskan boleh atau tidak; frontend hanya menampilkan hasilnya
+  try { await call('list', { table: 'np_suppliers' }); }
+  catch (e) {
+    if (stale()) return;
+    if (e.status === 401) { await db.auth.signOut({ scope: 'local' }); if (!stale()) loginForm('Sesi berakhir. Silakan masuk lagi.'); return; }
+    view.innerHTML = empty(`<h3>${e.status === 403 ? 'Akses ditolak' : 'Admin belum bisa dibuka'}</h3><p>${e.status === 403 ? 'Akun ini tidak punya akses admin.' : esc(e.message)}</p><button class="btn" id="again">Coba lagi</button> <button class="chip" id="out-btn">Keluar</button>`);
+    $('#again').onclick = () => npAdmin(); $('#out-btn').onclick = logout;
     return;
   }
-  view.innerHTML = `<h2>Control Center</h2><div class="adm"><aside class="chips">${Object.entries(TABS).map(([k, v]) => `<button class="chip ${k === tab ? 'on' : ''}" data-t="${k}">${v}</button>`).join('')}<button class="chip" id="out-btn">Keluar</button></aside><section id="adm"></section></div>`;
+  if (stale()) return;
+  view.innerHTML = `<h2>Control Center</h2><div class="adm"><aside class="chips" aria-label="Menu admin">${Object.entries(TABS).map(([k, v]) => `<button class="chip ${k === tab ? 'on' : ''}" data-t="${k}">${v}</button>`).join('')}<button class="chip" id="out-btn">Keluar</button></aside><section id="adm"></section></div>`;
   view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; view.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); draw(); });
-  $('#out-btn').onclick = async () => { await db.auth.signOut(); npAdmin(); };
+  $('#out-btn').onclick = logout;
   draw();
 };
