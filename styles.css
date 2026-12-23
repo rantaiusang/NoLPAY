@@ -98,3 +98,9 @@ footer{border-top:1px solid var(--line);padding:24px 16px calc(32px + env(safe-a
 }
 @media(min-width:1120px){.grid.products{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* brand Interlock O */
+.logo img,footer img{display:block;height:36px;width:auto}
+@media(max-width:380px){header .logo img{height:30px}}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
