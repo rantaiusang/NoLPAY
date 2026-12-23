@@ -14,7 +14,7 @@ const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON
 const MENU = [
   ['Dashboard', 'home', [['stats', 'Dashboard']]],
   ['Katalog', 'game', [['np_game_categories', 'Kategori'], ['classify', 'Klasifikasi', 'Kategori & gambar produk'], ['np_games', 'Game & Produk'], ['np_game_products', 'Jenis layanan / varian'], ['np_game_packages', 'Paket & Nominal'], ['public', 'Katalog Publik']]],
-  ['Supplier', 'truck', [['np_suppliers', 'Supplier'], ['melo', 'Sinkronisasi SKU', 'Melo H2H'], ['sku', 'Daftar SKU supplier'], ['meta', 'Klasifikasi SKU'], ['work', 'Pemetaan Produk', 'Cocokkan, aktifkan, publikasikan'], ['work:unmapped', 'Belum dipetakan'], ['work:ready', 'Siap dipublikasikan']]],
+  ['Supplier', 'truck', [['np_suppliers', 'Supplier'], ['melo', 'Sinkronisasi SKU', 'Melo H2H'], ['sku', 'Daftar SKU supplier'], ['meta', 'Klasifikasi SKU'], ['notif', 'Notifikasi harga'], ['work', 'Pemetaan Produk', 'Cocokkan, aktifkan, publikasikan'], ['work:unmapped', 'Belum dipetakan'], ['work:ready', 'Siap dipublikasikan']]],
   ['Harga', 'tag', [['np_price_rules', 'Aturan Harga'], ['price', 'Harga Jual']]],
   ['Riwayat & Monitoring', 'clock', [['logs', 'Riwayat & Monitoring']]],
   ['Pengaturan', 'user', [['account', 'Akun admin']]]
@@ -137,6 +137,54 @@ function mapDialog(r, done) {
   q.value = r.game; q.onkeydown = e => { if (e.key === 'Enter') find(); }; find();
   cancel.onclick = () => d.close();
   ok.onclick = () => run(async () => { if (!list.value) throw new Error('Pilih nominal dulu'); await call('map', { id: r.supplier_product_id, package_id: list.value }); d.close(); toast('Mapping disimpan'); await done(); }, ok);
+}
+
+async function notifPage(box) {
+  const { suppliers } = await call('sku_filters');
+  const rp = v => v == null ? '—' : (v < 0 ? '−Rp' : 'Rp') + num(Math.abs(+v));
+  const STATUS = { safe: 'Margin aman', review: 'Margin perlu ditinjau', loss: 'Rugi: harga jual di bawah modal', noprice: 'Belum ada harga jual' };
+  box.innerHTML = `<p id="sum"></p><div class="actions"><input name="q" placeholder="Produk atau SKU">
+    <select name="type"><option value="">Naik dan turun</option><option value="up">Harga naik</option><option value="down">Harga turun</option></select>
+    <select name="read"><option value="">Semua riwayat</option><option value="unread">Belum dibaca</option><option value="read">Sudah dibaca</option></select>
+    <select name="supplier"><option value="">Semua supplier</option>${suppliers.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
+    <button class="chip" id="allread">Tandai semua dibaca</button></div><p id="msg" role="status"></p><div id="list"></div>
+    <div class="actions"><button class="chip" id="prev">Sebelumnya</button><button class="chip" id="next">Berikutnya</button></div>`;
+  const $ = s => box.querySelector(s); let offset = 0, seq = 0, rows = [];
+  const load = async () => {
+    const mine = ++seq; $('#list').textContent = 'Memuat…';
+    try {
+      const r = await call('notif_list', { ...Object.fromEntries([...box.querySelectorAll('[name]')].map(e => [e.name, e.value.trim()])), offset });
+      if (mine !== seq) return;
+      rows = r.rows; const s = r.summary;
+      $('#sum').textContent = `Total perubahan: ${s.total}. Naik: ${s.up}. Turun: ${s.down}. Belum dibaca: ${s.unread}. Produk margin rendah: ${s.review}.`;
+      $('#prev').disabled = !offset; $('#next').disabled = offset + 30 >= r.total;
+      $('#list').innerHTML = rows.map((x, i) => `<article data-i="${i}" style="border:1px solid var(--line);border-left:4px solid ${x.kind === 'up' ? '#d92d20' : '#079455'};border-radius:12px;background:var(--surface);padding:14px;margin:10px 0">
+        <b style="color:${x.kind === 'up' ? '#b42318' : '#067647'}">${x.kind === 'up' ? 'Harga naik' : 'Harga turun'}</b> <small>${x.read_at ? 'Sudah dibaca' : 'Belum dibaca'}</small>
+        <p><b>${esc(x.name)}</b><br><small>SKU ${esc(x.sku)}, ${esc(x.supplier)}, ${esc(new Date(x.created_at).toLocaleString('id-ID'))}</small></p>
+        <p>Modal ${rp(x.old_cost)} menjadi <b>${rp(x.new_cost)}</b>, selisih ${x.diff > 0 ? '+' : ''}${rp(x.diff)} (${x.diff > 0 ? '+' : ''}${esc(String(x.pct).replace('.', ','))}%)</p>
+        <details><summary>Detail dan harga jual</summary><p>Harga jual aktif: ${rp(x.sell)}<br>Margin sebelumnya: ${rp(x.margin_before)}<br>Margin sekarang: ${rp(x.margin_now)}<br>Batas minimum: ${rp(x.min_margin)}</p>
+          <div class="actions"><input type="number" min="1" placeholder="Harga jual baru"><button class="chip" data-act="price">Simpan harga jual</button><button class="chip" data-act="history">Riwayat SKU ini</button></div></details>
+        <p><b style="color:${x.margin_status === 'safe' ? '#067647' : '#b42318'}">${STATUS[x.margin_status]}</b></p>
+        ${x.read_at ? '' : '<button class="chip" data-act="read">Tandai sudah ditinjau</button>'}</article>`).join('') || 'Belum ada perubahan harga untuk filter ini.';
+    } catch (e) { if (mine === seq) $('#list').textContent = 'Gagal memuat: ' + e.message; }
+  };
+  const run = async (fn, ok) => { try { await fn(); await load(); $('#msg').textContent = ok; } catch (e) { $('#msg').textContent = e.message; } };
+  box.querySelectorAll('[name]').forEach(e => e.onchange = () => { offset = 0; load(); });
+  $('#prev').onclick = () => { offset -= 30; load(); };
+  $('#next').onclick = () => { offset += 30; load(); };
+  $('#allread').onclick = () => run(() => call('notif_read', { all: true }), 'Semua ditandai dibaca.');
+  $('#list').onclick = e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const card = b.closest('article'), x = rows[card.dataset.i];
+    if (b.dataset.act === 'history') { $('[name=q]').value = x.sku; $('[name=read]').value = ''; offset = 0; load(); }
+    else if (b.dataset.act === 'read') run(() => call('notif_read', { id: x.id }), 'Ditandai sudah ditinjau.');
+    else {
+      const price = card.querySelector('input').value;
+      if (!price) { $('#msg').textContent = 'Isi harga jual baru dulu.'; return; }
+      run(() => call('price', { id: x.supplier_product_id, price, active: !!x.is_active }), `Harga jual ${x.sku} disimpan.`);
+    }
+  };
+  await load();
 }
 
 async function metaPage(box) {
@@ -267,7 +315,9 @@ async function draw() {
   root.replaceChildren(box);
   const mine = tab, $ = s => box.querySelector(s);
   try {
-    if (tab === 'meta') {
+    if (tab === 'notif') {
+      await notifPage(box);
+    } else if (tab === 'meta') {
       await metaPage(box);
     } else if (tab === 'work') {
       await workspace(box);
@@ -517,6 +567,7 @@ window.npAdmin = async () => {
   opener.onclick = () => drawer(true);
   shell.querySelector('.close').onclick = shell.querySelector('.scrim').onclick = () => drawer(false);
   shell.onkeydown = e => { if (e.key === 'Escape' && shell.classList.contains('open-menu')) drawer(false); };
+  call('notif_list').then(r => { const el = shell.querySelector('[data-go="notif"]'); if (el && r.summary.unread) el.append(` (${r.summary.unread})`); }).catch(() => {});
   shell.onclick = e => { const g = e.target.closest('[data-go]'); if (!g) return; if (shell.classList.contains('open-menu')) drawer(false); go(g.dataset.go); };
   $('#out-btn').onclick = logout;
   mark(); draw();
