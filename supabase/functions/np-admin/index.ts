@@ -8,10 +8,23 @@ const COLS: Record<string,string> = {
   np_game_products: "game_id,name,slug,product_type,is_active,sort_order",
   np_game_packages: "game_product_id,name,nominal_value,nominal_unit,display_order,is_active",
   np_suppliers: "name,is_active",
+  np_price_rules: "name,applies_to,target_id,fixed_margin,margin_percent,min_margin,is_active",
 };
 const must = (r: any) => { if (r.error) throw new Error(r.error.message); return r.data; };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || crypto.randomUUID().slice(0, 8);
 
+// "game:<uuid>" atau "all:" dari form menjadi applies_to + target_id, lalu validasi angkanya
+function priceRule(row: any, target: string) {
+  const [scope, id] = target.split(":");
+  if (!["all", "category", "game", "product", "package", "supplier"].includes(scope) || (scope !== "all" && !id)) throw new Error("Pilih cakupan aturan");
+  if (!row.name) throw new Error("Nama aturan wajib diisi");
+  row.applies_to = scope; row.target_id = scope === "all" ? null : id;
+  for (const k of ["fixed_margin", "margin_percent", "min_margin"]) {
+    row[k] = Number(row[k] ?? 0);
+    if (!(Number.isFinite(row[k]) && row[k] >= 0)) throw new Error("Margin harus angka 0 atau lebih");
+  }
+  if (!row.fixed_margin && !row.margin_percent && !row.min_margin) throw new Error("Isi minimal satu margin");
+}
 // buat game/produk/paket (nonaktif) dari satu SKU, lalu petakan
 async function importSku(id: string) {
   if (must(await db.from("np_package_supplier_map").select("id").eq("supplier_product_id", id)).length) throw new Error("SKU sudah dipetakan");
@@ -63,7 +76,7 @@ Deno.serve(async (req) => {
     } else if (action === "list") {
       const from = Math.max(0, Math.trunc(Number(b.offset) || 0));
       if (b.table === "sku") {
-        let q = db.from("np_supplier_products").select("id,supplier_sku,supplier_product_name,game_name_raw,supplier_cost,supplier_status,np_product_settings(selling_price,is_active),np_package_supplier_map(np_game_packages(name))").order("game_name_raw").order("id").range(from, from + 49);
+        let q = db.from("np_sku_pricing").select("*").order("game_name_raw").order("supplier_product_id").range(from, from + 49);
         const s = String(b.q ?? "").replace(/[^\w .-]/g, "");
         if (s) q = q.or(`supplier_product_name.ilike.%${s}%,game_name_raw.ilike.%${s}%,supplier_sku.ilike.%${s}%`);
         out = must(await q);
@@ -77,14 +90,34 @@ Deno.serve(async (req) => {
       if (!COLS[b.table]) throw new Error("Tabel ditolak");
       const row = Object.fromEntries(Object.entries(b.row).filter(([k]) => COLS[b.table].split(",").includes(k)));
       if (COLS[b.table].split(",").includes("slug") && !row.slug && row.name) row.slug = slug(String(row.name));
+      if (b.table === "np_price_rules") priceRule(row, String(b.row.target ?? ""));
       if (b.id) must(await db.from(b.table).update(row).eq("id", b.id));
       else { if (b.table === "np_suppliers") throw new Error("Supplier dibuat lewat sinkronisasi"); must(await db.from(b.table).insert(row)); }
     } else if (action === "price") {
       const sp = must(await db.from("np_supplier_products").select("supplier_cost").eq("id", b.id).single());
-      const price = b.price === "" ? null : Number(b.price);
-      if (price !== null && !(Number.isFinite(price) && price >= 0)) throw new Error("Harga jual harus berupa angka, tanpa titik atau koma");
-      if (b.active && !(price! > 0 && price! >= +sp.supplier_cost)) throw new Error("Harga jual harus di atas 0 dan tidak di bawah modal");
-      must(await db.from("np_product_settings").upsert({ supplier_product_id: b.id, selling_price: price, is_active: !!b.active }, { onConflict: "supplier_product_id" }));
+      const price = b.price === "" ? null : Number(b.price); // kosong = ikut aturan harga
+      if (price !== null && !(Number.isFinite(price) && price > 0)) throw new Error("Harga jual harus berupa angka di atas 0, tanpa titik atau koma");
+      if (b.active && price !== null && price < +sp.supplier_cost) throw new Error("Harga jual tidak boleh di bawah modal");
+      const settings = (active: boolean) => db.from("np_product_settings").upsert({ supplier_product_id: b.id, selling_price: price, is_active: active }, { onConflict: "supplier_product_id" });
+      must(await settings(!!b.active));
+      if (b.active) {
+        const rows = must(await db.from("np_sku_pricing").select("effective_price,supplier_cost").eq("supplier_product_id", b.id));
+        if (!rows.some((r: any) => +r.effective_price > 0 && +r.effective_price >= +r.supplier_cost)) {
+          must(await settings(false));
+          throw new Error("Belum ada harga valid. Isi harga khusus atau buat aturan harga.");
+        }
+      }
+    } else if (action === "bulk") {
+      if (!b.game_id) throw new Error("Pilih game dulu");
+      const ids = new Set<string>(); let skipped = 0;
+      for (let i = 0;; i += 1000) {
+        const rows = must(await db.from("np_sku_pricing").select("supplier_product_id,effective_price,supplier_cost").eq("game_id", b.game_id).order("supplier_product_id").range(i, i + 999));
+        for (const r of rows) if (!b.active || (+r.effective_price > 0 && +r.effective_price >= +r.supplier_cost)) ids.add(r.supplier_product_id); else skipped++;
+        if (rows.length < 1000) break;
+      }
+      const list = [...ids].map((id) => ({ supplier_product_id: id, is_active: !!b.active })); // harga khusus tidak disentuh
+      for (let i = 0; i < list.length; i += 500) must(await db.from("np_product_settings").upsert(list.slice(i, i + 500), { onConflict: "supplier_product_id" }));
+      out = { total: list.length, dilewati: skipped };
     } else if (action === "import") await importSku(b.id);
     else if (action === "unmap") must(await db.from("np_package_supplier_map").delete().eq("supplier_product_id", b.id));
     else if (action === "map") {
@@ -104,7 +137,7 @@ Deno.serve(async (req) => {
       if (out.done) await logMelo("melo_sync", "success", { total: out.total, lengkap: out.lengkap });
     } else throw new Error("Aksi tidak dikenal");
     if (!["stats", "list", "check"].includes(action) && out.done !== false)
-      must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : null) }));
+      must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : action === "bulk" ? { game_id: b.game_id, active: !!b.active } : null) }));
     return reply(out);
   } catch (e) {
     const message = (e as Error).message;
