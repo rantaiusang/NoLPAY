@@ -295,6 +295,24 @@ async function metaPage(box) {
   await load();
 }
 
+// "BIGO LIVE (US and EU)", "Bigo Live Gift Card", "Bigo Live" -> satu keluarga brand
+const family = g => String(g).replace(/\(.*?\)/g, ' ').replace(/\b(gift card|douyin)\b/gi, ' ').replace(/\s+-\s.*$/, '').replace(/\s+/g, ' ').trim() || String(g);
+function groupByBrand(rows) {
+  const groups = new Map();
+  rows.forEach((r, i) => {
+    const name = family(r.game), key = name.toLowerCase(), g = groups.get(key) ?? { name, items: [] };
+    if (g.name === g.name.toUpperCase() && name !== name.toUpperCase()) g.name = name;
+    g.items.push({ r, i }); groups.set(key, g);
+  });
+  return [...groups.values()];
+}
+// nama yang diawali ketikan tampil lebih dulu, lalu yang mengandungnya
+function matchGames(games, q) {
+  const t = q.trim().toLowerCase(), head = [], rest = [];
+  for (const g of games) { const n = g.toLowerCase(); if (n.startsWith(t)) head.push(g); else if (n.includes(t)) rest.push(g); }
+  return head.concat(rest);
+}
+
 async function workspace(box) {
   const f = await call('sku_filters'); if (tab !== 'work' || !box.isConnected) return;
   const opts = (list, sel, all) => `<option value="">${all}</option>` + list.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -305,7 +323,9 @@ async function workspace(box) {
     <form class="filters panel" id="flt"><input type="search" name="q" value="${esc(W.q)}" placeholder="Cari SKU, produk, atau game" aria-label="Cari SKU">
       <select name="status" aria-label="Status"><option value="">Semua status</option>${FILTERS.map(([g, list]) => `<optgroup label="${g}">${list.map(([v, t]) => `<option value="${v}" ${v === W.status ? 'selected' : ''}>${t}</option>`).join('')}</optgroup>`).join('')}</select>
       <select name="supplier" aria-label="Supplier">${opts(f.suppliers.map(s => [s.id, s.name]), W.supplier, 'Semua supplier')}</select>
-      <select name="game" aria-label="Game atau operator">${opts(f.games.map(g => [g, g]), W.game, 'Semua game / operator')}</select>
+      <div id="gbox"><input type="search" id="gq" value="${esc(W.game)}" placeholder="Semua game / operator (ketik untuk cari)" aria-label="Cari game atau operator" autocomplete="off" style="width:100%">
+        <input type="hidden" name="game" value="${esc(W.game)}">
+        <div id="glist" hidden style="max-height:260px;overflow-y:auto;margin-top:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)"></div></div>
       <select name="category" aria-label="Kategori supplier">${opts(f.categories.map(c => [c, c]), W.category, 'Semua kategori')}</select>
       <button class="btn">Cari</button></form>
     <div class="bulk panel"><label><input type="checkbox" id="all"> Semua hasil filter <small>pilih satu game, maks. 1.000</small></label>
@@ -329,7 +349,10 @@ async function workspace(box) {
     const filtered = W.q || W.supplier || W.game || W.category || W.status;
     $('#pos').textContent = total ? `${W.offset + 1}–${W.offset + rows.length} dari ${total.toLocaleString('id-ID')}` : '0 SKU';
     $('#prev').disabled = !W.offset; $('#next').disabled = W.offset + rows.length >= total;
-    $('#rows').innerHTML = !rows.length ? (filtered ? guide('Tidak ada SKU yang cocok', 'Ubah kata pencarian atau filter.', [['Tampilkan semua SKU', 'work']]) : guide('Belum ada SKU supplier', 'Sinkronkan katalog dari Melo untuk mengisi daftar ini.', [['Buka sinkronisasi', 'melo']])) : `<div class="tbl"><table><thead><tr><th><input type="checkbox" id="page" aria-label="Pilih semua di halaman ini"></th><th>SKU supplier</th><th>Pemetaan</th><th>Modal supplier</th><th>Harga jual</th><th>Margin</th><th>Status</th></tr></thead><tbody>${rows.map((r, i) => {
+    $('#rows').innerHTML = !rows.length ? (filtered ? guide('Tidak ada SKU yang cocok', 'Ubah kata pencarian atau filter.', [['Tampilkan semua SKU', 'work']]) : guide('Belum ada SKU supplier', 'Sinkronkan katalog dari Melo untuk mengisi daftar ini.', [['Buka sinkronisasi', 'melo']])) : `<div class="tbl"><table><thead><tr><th><input type="checkbox" id="page" aria-label="Pilih semua di halaman ini"></th><th>SKU supplier</th><th>Pemetaan</th><th>Modal supplier</th><th>Harga jual</th><th>Margin</th><th>Status</th></tr></thead>${groupByBrand(rows).map(g => `<tbody>
+      <tr><td colspan="7" style="background:var(--soft)"><div style="display:flex;gap:10px;align-items:center">
+        <input type="checkbox" data-grp aria-label="Pilih semua ${esc(g.name)} di halaman ini">
+        <button type="button" data-fold aria-expanded="true" style="flex:1;min-height:44px;border:0;background:none;color:inherit;text-align:left"><b>▾ ${esc(g.name)}</b><br><small>${g.items.length} SKU di halaman ini</small></button></div></td></tr>${g.items.map(({ r, i }) => {
       const mapped = !!r.package_id, price = r.effective_price;
       return `<tr><td><input type="checkbox" data-c="${i}" aria-label="Pilih ${esc(r.supplier_sku)}"></td>
         <td data-l="Produk"><div class="prod"><span class="thumb" data-m="${esc(r.supplier_product_id)}">${media([], null)}</span><div><b>${esc(r.name)}</b><small>${esc(r.game)}</small><small>${esc(r.supplier_sku)} · ${esc(r.supplier_name)}</small></div></div></td>
@@ -339,9 +362,15 @@ async function workspace(box) {
         <td data-l="Harga jual">${price == null ? '-' : rp(price)}<small>${price == null ? 'belum diatur' : esc(SOURCE[r.price_source] ?? '')}</small><button class="chip mini" data-i="${i}" data-a="price">Atur</button></td>
         <td data-l="Margin">${r.margin == null ? '-' : `${rp(r.margin)}<small>${r.margin_percent ?? 0}%</small>`}</td>
         <td data-l="Status">${statusCell(r)}</td></tr>`;
-    }).join('')}</tbody></table></div>`;
+    }).join('')}</tbody>`).join('')}</table></div>`;
     showMedia($('#rows'), rows.map(r => r.supplier_product_id));
-    if ($('#page')) $('#page').onchange = e => $('#rows').querySelectorAll('[data-c]').forEach(c => c.checked = e.target.checked);
+    if ($('#page')) $('#page').onchange = e => $('#rows').querySelectorAll('[data-c],[data-grp]').forEach(c => c.checked = e.target.checked);
+    $('#rows').querySelectorAll('[data-grp]').forEach(h => h.onchange = () => h.closest('tbody').querySelectorAll('[data-c]').forEach(c => c.checked = h.checked));
+    $('#rows').querySelectorAll('[data-fold]').forEach(b => b.onclick = () => {
+      const open = b.getAttribute('aria-expanded') !== 'true', [head, ...items] = b.closest('tbody').rows;
+      items.forEach(tr => tr.style.display = open ? '' : 'none'); b.setAttribute('aria-expanded', open);
+      b.querySelector('b').textContent = b.querySelector('b').textContent.replace(/^./, open ? '▾' : '▸');
+    });
     $('#rows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => run(async () => {
       const r = rows[b.dataset.i];
       if (b.dataset.a === 'map') return mapDialog(r, refresh);
@@ -358,7 +387,31 @@ async function workspace(box) {
     await refresh();
   }, e.target);
   $('#s3').onclick = () => run(globalRule);
-  $('#flt').onsubmit = e => { e.preventDefault(); Object.assign(W, Object.fromEntries(new FormData(e.target)), { offset: 0 }); mark(); run(load); };
+  const gq = $('#gq'), glist = $('#glist'), hidden = $('#flt [name=game]');
+  const suggest = () => {
+    // saat baru diketuk dan isinya masih pilihan lama, tampilkan seluruh daftar
+    const found = matchGames(f.games, gq.value === hidden.value ? '' : gq.value), top = found.slice(0, 50);
+    const item = (value, text) => `<button type="button" data-g="${esc(value)}" style="display:block;width:100%;min-height:44px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;text-align:left">${esc(text)}</button>`;
+    glist.innerHTML = item('', 'Semua game / operator') + top.map(g => item(g, g)).join('')
+      + (!found.length ? '<small style="display:block;padding:10px 14px">Tidak ada game yang cocok</small>' : found.length > top.length ? `<small style="display:block;padding:10px 14px">${found.length - top.length} lainnya, ketik lebih banyak</small>` : '');
+    glist.hidden = false;
+  };
+  const choose = value => { gq.value = hidden.value = value; glist.hidden = true; gq.blur(); $('#flt').requestSubmit(); };
+  gq.onfocus = () => { gq.select(); suggest(); };
+  gq.oninput = () => { if (!gq.value && hidden.value) return choose(''); suggest(); };
+  gq.onblur = () => { glist.hidden = true; };
+  gq.onkeydown = e => {
+    if (e.key === 'Escape') glist.hidden = true;
+    if (e.key !== 'Enter') return;
+    e.preventDefault(); const first = gq.value.trim() ? matchGames(f.games, gq.value)[0] : '';
+    if (first !== undefined) choose(first);
+  };
+  glist.onpointerdown = glist.onmousedown = e => e.preventDefault(); // kotak cari tetap fokus saat daftar digeser/diketuk
+  glist.onclick = e => { const b = e.target.closest('[data-g]'); if (b) choose(b.dataset.g); };
+  $('#flt').onsubmit = e => { e.preventDefault();
+    const typed = gq.value.trim().toLowerCase(), exact = f.games.find(g => g.toLowerCase() === typed);
+    if (typed && !exact) { gq.focus(); toast('Pilih game dari daftar yang muncul', true); return; }
+    gq.value = hidden.value = exact ?? ''; glist.hidden = true; Object.assign(W, Object.fromEntries(new FormData(e.target)), { offset: 0 }); mark(); run(load); };
   box.querySelectorAll('#flt select').forEach(s => s.onchange = () => $('#flt').requestSubmit());
   $('#prev').onclick = () => { W.offset = Math.max(0, W.offset - 50); run(load); };
   $('#next').onclick = () => { W.offset += 50; run(load); };
