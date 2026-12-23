@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/api/np-admin", "destination": "https://renfwkjadjokdsruwrgo.supabase.co/functions/v1/np-admin" }
+  ],
+  "headers": [
+    { "source": "/api/np-admin", "headers": [
+      { "key": "Cache-Control", "value": "no-store" },
+      { "key": "x-vercel-enable-rewrite-caching", "value": "0" }
+    ] }
+  ]
+}
