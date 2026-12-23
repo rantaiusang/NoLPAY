@@ -1,0 +1,3 @@
+# np-admin memakai sesi admin sendiri (cookie), bukan JWT pelanggan
+[functions.np-admin]
+verify_jwt = false
