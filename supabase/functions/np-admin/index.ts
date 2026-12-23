@@ -143,6 +143,14 @@ Deno.serve(async (req) => {
       out = await rpc("np_sku_summary");
     } else if (action === "sku_filters") {
       out = await rpc("np_sku_filters");
+    } else if (action === "meta_list") {
+      out = await rpc("np_sku_meta_list", { p_q: String(b.q ?? "").slice(0, 100), p_category: String(b.category ?? ""), p_status: String(b.status ?? ""),
+        p_brand: String(b.brand ?? "").slice(0, 100), p_supplier: b.supplier || null, p_offset: Math.max(0, Math.trunc(Number(b.offset) || 0)) });
+    } else if (action === "meta_set") {
+      const ids = Array.isArray(b.ids) ? b.ids.slice(0, 50) : [];
+      if (!ids.length) throw new Error("Centang SKU dulu");
+      must(await db.from("np_sku_meta").update({ status: "approved", updated_at: new Date().toISOString(), ...(b.category ? { category: b.category } : {}) }).in("supplier_product_id", ids));
+      b.row = { ids, category: b.category || null };
     } else if (action === "workspace") {
       out = await rpc("np_sku_workspace", { ...filters(b), p_limit: 50, p_offset: Math.max(0, Math.trunc(Number(b.offset) || 0)) });
     } else if (action === "package_search") {
@@ -222,7 +230,7 @@ Deno.serve(async (req) => {
       out = await syncCatalog(db, b);
       if (out.done) await logMelo("melo_sync", "success", { total: out.total, lengkap: out.lengkap });
     } else throw new Error("Aksi tidak dikenal");
-    if (!["stats", "list", "check", "sku_summary", "sku_filters", "workspace", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
+    if (!["stats", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
       must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : action === "bulk" ? { game_id: b.game_id, active: !!b.active } : null) }));
     return reply(out);
   } catch (e) {
