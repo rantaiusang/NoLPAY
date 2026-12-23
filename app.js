@@ -9,18 +9,31 @@ const art = `<svg class="art" viewBox="0 0 320 220" aria-hidden="true"><defs><li
 let cache;
 const pick = { q: '', cat: '' };
 
+// Supabase membatasi jumlah baris per permintaan, jadi katalog diambil bertahap.
+// Satu nominal bisa punya beberapa SKU supplier: ambil prioritas terkecil, lalu harga termurah.
+async function publicRows() {
+  const all = [];
+  for (;;) {
+    const { data, error } = await db.from('np_public_catalog').select('package_id,package_name,game_id,selling_price,priority,image_url')
+      .gt('selling_price', 0).order('package_id').order('priority').order('selling_price').range(all.length, all.length + 999);
+    if (error) throw error;
+    if (!data.length) break;
+    all.push(...data);
+  }
+  const seen = new Set();
+  return all.filter(r => !seen.has(r.package_id) && seen.add(r.package_id)).sort((a, b) => a.priority - b.priority || a.selling_price - b.selling_price);
+}
+
 async function load() {
   if (cache) return cache;
   if (!db) throw new Error('Supabase belum dikonfigurasi. Isi config.js.');
-  const res = await Promise.all([
+  const [packs, ...res] = await Promise.all([
+    publicRows(),
     db.from('np_game_categories').select('id,name').eq('is_active',true).order('sort_order'),
-    db.from('np_games').select('id,category_id,name,slug,publisher,logo_url,banner_url,description').eq('is_active',true).order('sort_order'),
-    db.from('np_public_catalog').select('package_id,package_name,game_id,selling_price,priority,image_url').gt('selling_price',0).order('priority')
+    db.from('np_games').select('id,category_id,name,slug,publisher,logo_url,banner_url,description').eq('is_active',true).order('sort_order')
   ]);
   const bad = res.find(r => r.error); if (bad) throw bad.error;
-  const [cats, games, rows] = res.map(r => r.data);
-  const seen = new Set(); // satu paket bisa punya lebih dari satu supplier
-  const packs = rows.filter(r => !seen.has(r.package_id) && seen.add(r.package_id));
+  const [cats, games] = res.map(r => r.data);
   return cache = { cats, games, packs };
 }
 
