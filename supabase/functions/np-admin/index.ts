@@ -25,6 +25,19 @@ function priceRule(row: any, target: string) {
   }
   if (!row.fixed_margin && !row.margin_percent && !row.min_margin) throw new Error("Isi minimal satu margin");
 }
+// panggil fungsi database alur SKU (migrasi 20261223040000)
+const rpc = async (name: string, args: Record<string, unknown> = {}) => {
+  const r = await db.rpc(name, args);
+  if (r.error?.code === "PGRST202") throw new Error("Fungsi database belum ada. Jalankan migrasi 20261223040000_np_sku_workflow.sql.");
+  return must(r);
+};
+const filters = (b: any, status?: string) => ({ p_q: String(b.q ?? "").slice(0, 100), p_supplier: b.supplier || null,
+  p_game: String(b.game ?? ""), p_category: String(b.category ?? ""), p_status: status ?? String(b.status ?? "") });
+// aksi massal: daftar yang dicentang admin, atau semua hasil filter dalam SATU game (maks. 1000)
+async function bulkRows(b: any, status: string) {
+  if (!b.game) throw new Error("Pilih satu game dulu untuk memproses semua hasil filter");
+  return (await rpc("np_sku_workspace", { ...filters(b, status), p_limit: 1000, p_offset: 0 })).rows;
+}
 // buat game/produk/paket (nonaktif) dari satu SKU, lalu petakan
 async function importSku(id: string) {
   if (must(await db.from("np_package_supplier_map").select("id").eq("supplier_product_id", id)).length) throw new Error("SKU sudah dipetakan");
@@ -72,7 +85,30 @@ Deno.serve(async (req) => {
         "Paket nominal": await n("np_game_packages"), "Supplier aktif": await n("np_suppliers", { is_active: true }),
         "SKU tersedia": await n("np_supplier_products", { supplier_status: "available" }), "Mapping SKU": await n("np_package_supplier_map"),
         "Harga jual aktif": await n("np_product_settings", { is_active: true }), "Katalog publik": await n("np_public_catalog") };
+      try {
+        const s = await rpc("np_sku_summary");
+        Object.assign(out, { "SKU belum dipetakan": s.unmapped, "SKU sudah dipetakan": s.mapped, "SKU belum punya harga": s.noprice,
+          "SKU siap dijual": s.ready, "SKU dipublikasikan": s.published, "SKU di bawah modal": s.below, "Katalog publik": s.catalog });
+      } catch (e) { console.error(e); out["Ringkasan SKU"] = "migrasi belum dijalankan"; }
       out.last = must(await db.from("np_reconciliation_logs").select("status,details,created_at").eq("reconciliation_type", "melo_sync").order("created_at", { ascending: false }).limit(1))[0] ?? null;
+    } else if (action === "sku_summary") {
+      out = await rpc("np_sku_summary");
+    } else if (action === "sku_filters") {
+      out = await rpc("np_sku_filters");
+    } else if (action === "workspace") {
+      out = await rpc("np_sku_workspace", { ...filters(b), p_limit: 50, p_offset: Math.max(0, Math.trunc(Number(b.offset) || 0)) });
+    } else if (action === "package_search") {
+      out = await rpc("np_package_search", { p_q: String(b.q ?? "").slice(0, 100) });
+    } else if (action === "approve") {
+      const items = b.all ? (await bulkRows(b, "match")).map((r: any) => ({ id: r.supplier_product_id, key: r.match_key })) : b.items;
+      if (!Array.isArray(items) || !items.length) throw new Error("Tidak ada SKU yang bisa disetujui");
+      out = await rpc("np_sku_approve", { p_items: items });
+      b.row = { ...out, ids: items.map((x: any) => x.id) };
+    } else if (action === "state") {
+      const ids = b.all ? (await bulkRows(b, b.mode === "publish" ? "active" : b.mode === "activate" ? "inactive" : "on")).map((r: any) => r.supplier_product_id) : b.ids;
+      if (!Array.isArray(ids) || !ids.length) throw new Error("Tidak ada SKU yang bisa diproses");
+      out = await rpc("np_sku_set_state", { p_ids: ids, p_mode: b.mode });
+      b.row = { mode: b.mode, ...out, ids };
     } else if (action === "list") {
       const from = Math.max(0, Math.trunc(Number(b.offset) || 0));
       if (b.table === "sku") {
@@ -136,7 +172,7 @@ Deno.serve(async (req) => {
       out = await syncCatalog(db, b);
       if (out.done) await logMelo("melo_sync", "success", { total: out.total, lengkap: out.lengkap });
     } else throw new Error("Aksi tidak dikenal");
-    if (!["stats", "list", "check"].includes(action) && out.done !== false)
+    if (!["stats", "list", "check", "sku_summary", "sku_filters", "workspace", "package_search"].includes(action) && out.done !== false)
       must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : action === "bulk" ? { game_id: b.game_id, active: !!b.active } : null) }));
     return reply(out);
   } catch (e) {
