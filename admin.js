@@ -267,7 +267,7 @@ async function metaPage(box) {
     <select name="status"><option value="">Semua status</option>${opts({ review: 'Perlu ditinjau', auto: 'Otomatis', approved: 'Disetujui' })}</select>
     <select name="supplier"><option value="">Semua supplier</option>${suppliers.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></div>
     <div class="actions"><label><input type="checkbox" id="all"> Pilih halaman ini</label><select id="to"><option value="">Kategori tetap</option>${opts(CATS)}</select>
-    <button class="chip" id="ok">Setujui terpilih</button><button class="chip" id="prev">‹</button><span id="info"></span><button class="chip" id="next">›</button></div><div id="list"></div>`;
+    <button class="chip" id="ok">Setujui terpilih</button><span style="display:flex;flex-wrap:nowrap;align-items:center;gap:.5rem;white-space:nowrap"><button class="chip" id="prev" aria-label="Halaman sebelumnya">‹</button><span id="info"></span><button class="chip" id="next" aria-label="Halaman berikutnya">›</button></span></div><div id="list"></div>`;
   const $ = s => box.querySelector(s); let offset = 0, seq = 0;
   const load = async () => {
     const mine = ++seq, f = Object.fromEntries([...box.querySelectorAll('[name]')].map(e => [e.name, e.value.trim()]));
