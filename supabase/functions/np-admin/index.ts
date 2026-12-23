@@ -150,6 +150,19 @@ Deno.serve(async (req) => {
       const q = db.from("np_admin_notifications").update({ read_at: new Date().toISOString(), read_by: account.id }).is("read_at", null);
       if (b.all !== true && !Number.isInteger(b.id)) throw new Error("Notifikasi tidak valid");
       must(await (b.all === true ? q : q.eq("id", b.id)));
+    } else if (action === "price_list") {
+      out = await rpc("np_price_list", { p_q: String(b.q ?? "").slice(0, 100), p_supplier: String(b.supplier ?? ""), p_filter: String(b.filter ?? ""),
+        p_offset: Math.max(0, Math.trunc(Number(b.offset) || 0)) });
+    } else if (action === "price_detail") {
+      out = await rpc("np_price_detail", { p_package: b.package_id });
+    } else if (action === "quote_add") {
+      const cost = b.cost === "" || b.cost == null ? null : Number(b.cost);
+      if (cost !== null && !(Number.isSafeInteger(cost) && cost > 0)) throw new Error("Harga modal harus Rupiah bulat di atas 0, atau kosong");
+      const row = { package_id: b.package_id, supplier_name: String(b.supplier_name ?? "").trim().slice(0, 60), sku: String(b.sku ?? "").slice(0, 80) || null,
+        cost, available: b.available !== false, source: String(b.source ?? "").trim().slice(0, 200), created_by: account.id };
+      if (!row.supplier_name || !row.source) throw new Error("Isi nama supplier dan sumber data");
+      must(await db.from("np_manual_quotes").insert(row));
+      b.row = row;
     } else if (action === "meta_list") {
       out = await rpc("np_sku_meta_list", { p_q: String(b.q ?? "").slice(0, 100), p_category: String(b.category ?? ""), p_status: String(b.status ?? ""),
         p_brand: String(b.brand ?? "").slice(0, 100), p_supplier: b.supplier || null, p_offset: Math.max(0, Math.trunc(Number(b.offset) || 0)) });
@@ -237,7 +250,7 @@ Deno.serve(async (req) => {
       out = await syncCatalog(db, b);
       if (out.done) await logMelo("melo_sync", "success", { total: out.total, lengkap: out.lengkap });
     } else throw new Error("Aksi tidak dikenal");
-    if (!["stats", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "notif_list", "notif_read", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
+    if (!["stats", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "price_list", "price_detail", "notif_list", "notif_read", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
       must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : action === "bulk" ? { game_id: b.game_id, active: !!b.active } : null) }));
     return reply(out);
   } catch (e) {
