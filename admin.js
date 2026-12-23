@@ -1,132 +1,105 @@
-const TABS = { stats:'Dashboard', np_games:'Game', np_game_categories:'Kategori', np_game_products:'Produk', np_game_packages:'Paket', melo:'Melo', np_suppliers:'Supplier', sku:'SKU & mapping', price:'Harga jual', public:'Katalog publik' };
-const LABELS = { name:'Nama', slug:'Slug (kosongkan untuk otomatis)', category_id:'Kategori', publisher:'Publisher', logo_url:'URL logo', banner_url:'URL banner', description:'Deskripsi', sort_order:'Urutan', game_id:'Game', product_type:'Tipe produk', game_product_id:'Produk', nominal_value:'Nilai nominal', nominal_unit:'Satuan', display_order:'Urutan', package_id:'Nominal tujuan', selling_price:'Harga jual (Rp, angka saja)' };
-const FIELDS = { np_games:'name slug category_id publisher logo_url banner_url description sort_order is_active', np_game_categories:'name slug sort_order is_active',
-  np_game_products:'game_id name slug product_type sort_order is_active', np_game_packages:'game_product_id name nominal_value nominal_unit display_order is_active', np_suppliers:'name is_active' };
-const FK = { category_id:'np_game_categories', game_id:'np_games', game_product_id:'np_game_products', package_id:'np_game_packages' };
-let tab = 'stats';
+// Autentikasi admin: password scrypt + sesi cookie. Tidak memakai Supabase Auth.
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { Buffer } from "node:buffer";
 
-async function call(action, extra = {}) {
-  const { data, error } = await db.functions.invoke('np-admin', { body: { action, ...extra } });
-  if (!error) return data;
-  const body = await error.context?.json?.().catch(() => null);
-  throw Object.assign(new Error(body?.error || (error.name === 'FunctionsFetchError' ? 'Fungsi np-admin tidak bisa dihubungi. Periksa koneksi dan status deploy.' : error.message)), { status: error.context?.status });
-}
-// ambil semua halaman; berhenti bila server tidak memberi baris baru
-async function listAll(table) {
-  const all = new Map();
-  for (;;) {
-    const rows = await call('list', { table, offset: all.size }), before = all.size;
-    rows.forEach(r => all.set(r.id, r));
-    if (rows.length < 200 || all.size === before) return [...all.values()];
-  }
-}
-async function options(key) {
-  const rows = await listAll(FK[key]);
-  if (key !== 'package_id') return rows;
-  // nama nominal sering sama antar game, jadi sertakan nama game
-  const [prods, games] = await Promise.all([listAll('np_game_products'), listAll('np_games')]);
-  const byId = list => new Map(list.map(x => [x.id, x])), p = byId(prods), g = byId(games);
-  return rows.map(r => ({ id: r.id, name: `${g.get(p.get(r.game_product_id)?.game_id)?.name ?? '?'}: ${r.name}` }));
-}
-function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.role = 'status'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 4000); }
-async function run(fn, btn) { if (btn) btn.disabled = true; try { await fn(); } catch (e) { toast(e.message); } finally { if (btn) btn.disabled = false; } }
+const ORIGIN = Deno.env.get("NP_ADMIN_ORIGIN") ?? "https://nolpay.vercel.app";
+const COOKIE = "__Host-np_admin";
+const MAX_AGE = 8 * 3600, IDLE = 3600; // detik
+const N = 32768, R = 8, P = 3;
 
-async function modal(title, fields, row, save) {
-  const inputs = await Promise.all(fields.map(async k => {
-    const v = row[k] ?? '', label = LABELS[k] ?? k;
-    if (k === 'is_active') return `<label><input type="checkbox" name="${k}" ${row[k] ? 'checked' : ''}> Aktif</label>`;
-    if (FK[k]) { const o = await options(k); return `<label>${label}<select name="${k}"><option value="">Pilih</option>${o.map(x => `<option value="${x.id}" ${String(x.id) === String(v) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`; }
-    return `<label>${label}<input name="${k}" value="${esc(v)}"></label>`;
-  }));
-  const d = document.createElement('dialog');
-  d.innerHTML = `<form method="dialog"><h3>${title}</h3>${inputs.join('')}<p><button class="btn" value="ok">Simpan</button> <button class="chip" value="">Batal</button></p></form>`;
-  document.body.append(d); d.showModal();
-  d.onclose = () => { d.remove(); if (d.returnValue !== 'ok') return;
-    const out = {}; for (const k of fields) { const el = d.querySelector(`[name="${k}"]`); out[k] = el.type === 'checkbox' ? el.checked : (el.value.trim() === '' ? (k.includes('order') ? 0 : null) : el.value.trim()); }
-    run(async () => { await save(out); toast('Tersimpan'); draw(); }); };
+export class HttpError extends Error {
+  constructor(public status: number, message: string, public headers: Record<string, string> = {}) { super(message); }
+}
+const must = (r: any) => { if (r.error) throw new Error(r.error.message); return r.data; };
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const derive = (password: string, salt: string): Promise<Buffer> => new Promise((ok, fail) =>
+  scrypt(password, Buffer.from(salt, "base64"), 32, { N, r: R, p: P, maxmem: 64 * 1024 * 1024 }, (e, k) => e ? fail(e) : ok(k as Buffer)));
+async function hashPassword(password: string) {
+  const salt = randomBytes(16).toString("base64");
+  return { password_salt: salt, password_hash: (await derive(password, salt)).toString("base64") };
+}
+async function verify(password: string, hash: string, salt: string) {
+  const a = await derive(password, salt), b = Buffer.from(hash, "base64");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+function newPassword(v: unknown): string {
+  if (typeof v !== "string" || v.length < 12 || v.length > 128) throw new HttpError(400, "Kata sandi baru harus 12 sampai 128 karakter");
+  return v;
+}
+const cookie = (value: string, age: number) => ({ "Set-Cookie": `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}` });
+const token = (req: Request) => req.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]{43})(?:;|$)`))?.[1];
+
+// hanya POST JSON dari situs sendiri (lapisan anti-CSRF di samping SameSite=Strict)
+export function guardRequest(req: Request) {
+  if (req.method !== "POST") throw new HttpError(405, "Metode tidak diizinkan");
+  if (req.headers.get("origin") !== ORIGIN) throw new HttpError(403, "Asal permintaan ditolak");
+  if (!req.headers.get("content-type")?.startsWith("application/json")) throw new HttpError(415, "Format permintaan ditolak");
 }
 
-async function draw() {
-  const box = $('#adm'); if (!box) return;
-  const mine = tab; box.innerHTML = '<div class="sk"></div>';
-  try {
-    if (tab === 'stats') {
-      const { last, ...s } = await call('stats'); if (mine !== tab) return;
-      box.innerHTML = `<div class="grid">${Object.entries(s).map(([k, v]) => `<div class="card"><p>${k}</p><h2>${v}</h2></div>`).join('')}</div><p>${last ? `Sinkron terakhir: ${new Date(last.created_at).toLocaleString('id-ID')} (${last.status}) ${esc(last.details?.message || '')}` : 'Belum pernah sinkron.'}</p>`;
-    } else if (tab === 'public') {
-      const [c, g] = await Promise.all([db.from('np_public_catalog').select('package_id,package_name,game_id,selling_price,priority').gt('selling_price', 0).order('priority'), listAll('np_games')]);
-      if (c.error) throw c.error; if (mine !== tab) return;
-      box.innerHTML = `<p>Data yang dibaca halaman publik.</p>` + (c.data.map(r => `<div class="card row"><span>${esc(g.find(x => x.id === r.game_id)?.name ?? '?')}: ${esc(r.package_name)}</span><span class="price">${rp(r.selling_price)}</span></div>`).join('') || empty('Katalog publik masih kosong. Aktifkan game, produk, nominal, mapping, dan harga jual.'));
-    } else if (tab === 'melo') {
-      box.innerHTML = `<p>Mode: CATALOG_SYNC_ONLY. Pengiriman order dikunci.</p><p><button class="btn" data-m="check">Cek koneksi</button> <button class="btn" data-m="sync">Sinkron katalog</button> <button class="btn" data-m="balance">Sinkron saldo</button></p><div id="out"></div>`;
-      box.querySelectorAll('[data-m]').forEach(b => b.onclick = () => run(async () => {
-        const a = b.dataset.m; if (a === 'sync' && !confirm('Sinkronkan katalog dari Melo?')) return;
-        const r = await call(a);
-        $('#out').innerHTML = `<div class="card">${a === 'check' ? `Terhubung. Tier ${esc(r.tier.name)}, saldo ${rp(r.h2h_balance)}, akun ${r.is_sandbox_mode ? 'Sandbox' : 'Production'}` : a === 'sync' ? `${r.total} SKU disinkronkan` : `Saldo ${rp(r.h2h_balance)}`}</div>`;
-      }, b));
-    } else {
-      box.innerHTML = `<input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${FIELDS[tab] && tab !== 'np_suppliers' ? '<p><button class="btn" id="add">Tambah</button></p>' : ''}<div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
-      const isSku = mine === 'sku' || mine === 'price', size = isSku ? 50 : 200;
-      let rows = [];
-      const load = async more => {
-        const q = $('#aq')?.value, page = await call('list', { table: isSku ? 'sku' : mine, q, offset: more ? rows.length : 0 }); if (mine !== tab) return;
-        rows = more ? rows.concat(page) : page;
-        $('#more').hidden = page.length < size;
-        $('#rows').innerHTML = rows.map((r, i) => {
-          if (!isSku) return `<div class="card row"><span>${esc(r.name)} ${r.is_active ? '' : '<small>(nonaktif)</small>'}</span><button class="chip" data-i="${i}" data-a="edit">Edit</button></div>`;
-          const s = [r.np_product_settings].flat()[0], m = [r.np_package_supplier_map].flat()[0], cost = +r.supplier_cost, margin = s?.selling_price != null ? s.selling_price - cost : null;
-          return `<div class="card row"><span>${esc(r.game_name_raw)}: ${esc(r.supplier_product_name)}<br><small>${esc(r.supplier_sku)}, ${esc(r.supplier_status)}. Modal ${rp(cost)}${margin == null ? '' : `, jual ${rp(s.selling_price)}, margin ${rp(margin)} (${cost ? (margin / cost * 100).toFixed(1) : 0}%)`}${s?.is_active ? ', aktif' : ''}<br>${m ? 'Dipetakan: ' + esc(m.np_game_packages.name) : 'Belum dipetakan'}</small></span>
-            <span>${mine === 'price' ? `<button class="chip" data-i="${i}" data-a="price">Atur harga</button>` : `<button class="chip" data-i="${i}" data-a="map">Petakan</button> <button class="chip" data-i="${i}" data-a="${m ? 'unmap' : 'import'}">${m ? 'Lepas' : 'Impor'}</button>`}</span></div>`;
-        }).join('') || empty('Belum ada data.');
-        $('#rows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => run(async () => {
-          const r = rows[b.dataset.i], a = b.dataset.a;
-          if (a === 'edit') return modal('Edit', FIELDS[mine].split(' '), r, row => call('save', { table: mine, id: r.id, row }));
-          if (a === 'price') { const s = [r.np_product_settings].flat()[0] || {}; return modal(`Modal ${rp(r.supplier_cost)}`, ['selling_price', 'is_active'], s, v => call('price', { id: r.id, price: v.selling_price ?? '', active: v.is_active })); }
-          if (a === 'map') return modal('Petakan ke nominal', ['package_id'], {}, v => call('map', { id: r.id, package_id: v.package_id }));
-          if (a === 'unmap' && !confirm('Lepas mapping ini?')) return;
-          await call(a, { id: r.id }); toast('Berhasil'); await load();
-        }, b));
-      };
-      $('#aq').onkeydown = e => e.key === 'Enter' && run(() => load());
-      $('#more').onclick = e => run(() => load(true), e.target);
-      if ($('#add')) $('#add').onclick = () => run(() => modal('Tambah', FIELDS[mine].split(' '), { is_active: false }, row => call('save', { table: mine, row })));
-      await load();
-    }
-  } catch (e) {
-    if (mine !== tab) return;
-    if (e.status === 401 || e.status === 403) return npAdmin();
-    box.innerHTML = empty(`${esc(e.message)}<br><button class="btn" id="again">Coba lagi</button>`);
-    $('#again').onclick = draw;
-  }
+async function throttle(db: any, req: Request, scope: string, subject: string) {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  // IP bisa dipalsukan bila fungsi dipanggil langsung, jadi ada juga batas per akun
+  const keys = [sha(`${scope}|pair|${subject}|${ip}`), sha(`${scope}|ip|${ip}`), sha(`${scope}|sub|${subject}`)];
+  if (!must(await db.rpc("np_admin_rate_hit", { p_keys: keys, p_limits: [5, 20, 50] })))
+    throw new HttpError(429, "Terlalu banyak percobaan. Coba lagi dalam 15 menit.", { "Retry-After": "900" });
+  return [keys[0], keys[2]];
 }
 
-const onAdmin = () => location.hash.split('/')[1] === 'admin';
-async function logout() { await db.auth.signOut({ scope: 'local' }); if (onAdmin()) npAdmin(); }
-function loginForm(note = '') {
-  view.innerHTML = `<form id="login" class="glass"><h2>Masuk admin</h2>${note ? `<p>${note}</p>` : ''}<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Kata sandi<input name="password" type="password" autocomplete="current-password" required></label><p><button class="btn">Masuk</button></p></form>`;
-  $('#login').onsubmit = e => { e.preventDefault(); const body = Object.fromEntries(new FormData(e.target)); run(async () => { const { error } = await db.auth.signInWithPassword(body); if (error) throw error; if (onAdmin()) await npAdmin(); }, e.submitter); };
+async function startSession(db: any, account: any) {
+  const value = randomBytes(32).toString("base64url");
+  must(await db.from("np_admin_sessions").insert({ token_hash: sha(value), admin_id: account.id,
+    password_version: account.password_version, expires_at: new Date(Date.now() + MAX_AGE * 1000).toISOString() }));
+  return cookie(value, MAX_AGE);
 }
 
-let visit = 0;
-window.npAdmin = async () => {
-  const mine = ++visit, stale = () => mine !== visit || !onAdmin();
-  if (!db) return view.innerHTML = empty('Supabase belum dikonfigurasi.');
-  view.innerHTML = '<div class="sk" style="margin-top:32px" role="status" aria-label="Memeriksa akses"></div>';
-  const { data: { session } } = await db.auth.getSession();
-  if (stale()) return;
-  if (!session) return loginForm();
-  // server yang memutuskan boleh atau tidak; frontend hanya menampilkan hasilnya
-  try { await call('list', { table: 'np_suppliers' }); }
-  catch (e) {
-    if (stale()) return;
-    if (e.status === 401) { await db.auth.signOut({ scope: 'local' }); if (!stale()) loginForm('Sesi berakhir. Silakan masuk lagi.'); return; }
-    view.innerHTML = empty(`<h3>${e.status === 403 ? 'Akses ditolak' : 'Admin belum bisa dibuka'}</h3><p>${e.status === 403 ? 'Akun ini tidak punya akses admin.' : esc(e.message)}</p><button class="btn" id="again">Coba lagi</button> <button class="chip" id="out-btn">Keluar</button>`);
-    $('#again').onclick = () => npAdmin(); $('#out-btn').onclick = logout;
-    return;
-  }
-  if (stale()) return;
-  view.innerHTML = `<h2>Control Center</h2><div class="adm"><aside class="chips" aria-label="Menu admin">${Object.entries(TABS).map(([k, v]) => `<button class="chip ${k === tab ? 'on' : ''}" data-t="${k}">${v}</button>`).join('')}<button class="chip" id="out-btn">Keluar</button></aside><section id="adm"></section></div>`;
-  view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; view.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); draw(); });
-  $('#out-btn').onclick = logout;
-  draw();
-};
+export async function login(db: any, req: Request, b: any) {
+  const email = String(b.email ?? "").trim().toLowerCase().slice(0, 254);
+  const password = typeof b.password === "string" ? b.password.slice(0, 128) : "";
+  const keys = await throttle(db, req, "login", email);
+  const account = must(await db.from("np_admin_accounts").select("*").eq("email", email).maybeSingle());
+  // tetap hitung scrypt untuk email tak dikenal agar waktu respons tidak membedakan
+  const ok = account ? await verify(password, account.password_hash, account.password_salt)
+    : (await derive(password, "AAAAAAAAAAAAAAAAAAAAAA=="), false);
+  if (!ok || !account.is_active) throw new HttpError(401, "Email atau kata sandi salah");
+  must(await db.from("np_admin_login_attempts").delete().in("bucket", keys));
+  return { body: { email: account.email }, headers: await startSession(db, account) };
+}
+
+// sekali pakai: butuh kunci setup rahasia, email dari secret, dan tabel akun masih kosong
+export async function setup(db: any, req: Request, b: any) {
+  await throttle(db, req, "setup", "setup");
+  const secret = Deno.env.get("NP_ADMIN_SETUP_TOKEN") ?? "", email = (Deno.env.get("NP_ADMIN_EMAIL") ?? "").trim().toLowerCase();
+  const denied = new HttpError(403, "Setup ditolak");
+  if (secret.length < 32 || !email || !timingSafeEqual(Buffer.from(sha(String(b.token ?? ""))), Buffer.from(sha(secret)))) throw denied;
+  const h = await hashPassword(newPassword(b.password));
+  if (!must(await db.rpc("np_admin_bootstrap", { p_email: email, p_hash: h.password_hash, p_salt: h.password_salt }))) throw denied;
+  return { body: { ok: true } };
+}
+
+export async function requireAdmin(db: any, req: Request) {
+  const value = token(req), expired = new HttpError(401, "Silakan masuk", cookie("", 0));
+  if (!value) throw new HttpError(401, "Silakan masuk");
+  const id = sha(value), now = Date.now();
+  const s = must(await db.from("np_admin_sessions").select("*").eq("token_hash", id).maybeSingle());
+  if (!s || s.revoked_at || Date.parse(s.expires_at) <= now || now - Date.parse(s.last_seen_at) > IDLE * 1000) throw expired;
+  const account = must(await db.from("np_admin_accounts").select("*").eq("id", s.admin_id).maybeSingle());
+  if (!account?.is_active || account.password_version !== s.password_version) throw expired;
+  must(await db.from("np_admin_sessions").update({ last_seen_at: new Date(now).toISOString() }).eq("token_hash", id));
+  return { account, sessionId: id };
+}
+
+export async function logout(db: any, sessionId: string) {
+  must(await db.from("np_admin_sessions").update({ revoked_at: new Date().toISOString() }).eq("token_hash", sessionId));
+  return { body: { ok: true }, headers: cookie("", 0) };
+}
+
+export async function changePassword(db: any, req: Request, account: any, b: any) {
+  await throttle(db, req, "password", account.id);
+  if (!await verify(String(b.current ?? "").slice(0, 128), account.password_hash, account.password_salt))
+    throw new HttpError(400, "Kata sandi lama salah");
+  const next = newPassword(b.password), version = account.password_version + 1;
+  // menaikkan versi langsung mematikan semua sesi lama
+  must(await db.from("np_admin_accounts").update({ ...await hashPassword(next), password_version: version, updated_at: new Date().toISOString() }).eq("id", account.id));
+  must(await db.from("np_admin_sessions").delete().eq("admin_id", account.id));
+  return { body: { ok: true }, headers: await startSession(db, { id: account.id, password_version: version }) };
+}
