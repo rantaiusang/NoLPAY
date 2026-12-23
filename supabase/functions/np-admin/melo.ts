@@ -38,7 +38,7 @@ async function fetchPages(cursor: string) {
     catch (e) { if (!(e as any).wait) throw e; wait = (e as any).wait; break; }
     const { data, meta } = body, page = meta?.pagination;
     if (!Array.isArray(data) || typeof page?.has_more !== "boolean") throw new Error("Format pricelists Melo tidak sesuai dokumentasi");
-    const brands = new Map((meta.brands ?? []).map((b: any) => [b.id, b.name]));
+    const brands = new Map((meta.brands ?? []).map((b: any) => [b.id, b]));
     for (const p of data) {
       if (!p.sku_code || !p.name || typeof p.price !== "number") throw new Error("Ada produk Melo tanpa sku_code, name, atau price");
       items.set(p.sku_code, { p, brand: brands.get(p.brand_id), form: meta.inquiry_forms?.[p.inquiry_form_key] ?? null });
@@ -64,9 +64,9 @@ export async function syncCatalog(db: any, resume: { cursor?: unknown; started?:
   // hanya kolom data supplier; mapping, harga jual, dan status aktif tidak disentuh
   const rows = [...items.values()].map(({ p, brand, form }) => ({
     supplier_id: sid, supplier_sku: p.sku_code, supplier_product_name: p.name, package_name_raw: p.name,
-    game_name_raw: brand ?? p.category_name, supplier_cost: p.price, currency: "IDR", // harga Melo dalam MC/IDR
+    game_name_raw: brand?.name ?? p.category_name, supplier_cost: p.price, currency: "IDR", // harga Melo dalam MC/IDR
     supplier_status: p.status === "active" ? "available" : "unavailable",
-    raw_data: { ...p, form }, last_synced_at: now,
+    raw_data: { ...p, brand_info: brand ?? null, form }, last_synced_at: now,
   }));
   for (let i = 0; i < rows.length; i += 500)
     step("simpan SKU", await db.from("np_supplier_products").upsert(rows.slice(i, i + 500), { onConflict: "supplier_id,supplier_sku" }));
