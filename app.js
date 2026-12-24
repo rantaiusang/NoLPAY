@@ -311,7 +311,8 @@ function account() {
     <form class="auth" id="log" hidden><h2>Login Member</h2><p>Masuk menggunakan akun yang sudah terdaftar</p>
       ${field('log-user', 'Username', 'text', 'autocomplete="username"')}
       ${field('log-pass', 'Password', 'password', 'autocomplete="current-password"')}
-      <button class="btn">Login</button><p class="auth-note" role="status"></p></form></div>`;
+      <button class="btn">Login</button><p class="auth-note" role="status"></p></form>
+    <a class="profile-link" href="#/akun/profil">Lihat contoh profil</a></div>`;
   const tabs = [...view.querySelectorAll('[data-tab]')];
   tabs.forEach(t => t.onclick = () => tabs.forEach(x => {
     x.setAttribute('aria-pressed', x === t); $('#' + x.dataset.tab).hidden = x !== t;
@@ -322,6 +323,15 @@ function account() {
     e.preventDefault();
     f.querySelector('.auth-note').textContent = f.id === 'reg' ? 'Pendaftaran belum aktif. Akun belum dibuat.' : 'Login belum aktif. Anda belum masuk.';
   });
+}
+
+// lencana level member. Masih contoh: level asli nanti ditentukan server dari transaksi sukses.
+const LEVELS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
+const badge = level => `<span class="badge ${level.toLowerCase()}">★ ${level}</span>`;
+function profile() {
+  view.innerHTML = `<div class="account"><h1 class="title">Profil</h1>
+    <div class="auth profile"><p>Contoh tampilan</p><h2>Member NOL PAY</h2>${badge('Silver')}</div>
+    <h2>Level member</h2><div class="levels">${LEVELS.map(badge).join('')}</div></div>`;
 }
 
 let turn = 0;
@@ -337,7 +347,7 @@ async function route() {
   scrollTo(0, 0);
   if (page === 'admin') cache = null; // perubahan admin harus terbaca saat kembali ke katalog
   if (page === 'admin') return window.npAdmin ? window.npAdmin() : view.innerHTML = empty('Halaman admin gagal dimuat. Muat ulang halaman ini.');
-  if (page === 'akun') return account();
+  if (page === 'akun') return slug === 'profil' ? profile() : account();
   if (page === 'transaksi') return view.innerHTML = transactions;
   if (page === 'bantuan') return view.innerHTML = `<div class="narrow-page"><h1 class="title">Pusat bantuan</h1><details class="card"><summary>Bagaimana cara top up?</summary><p>Pilih produk, pilih nominal, isi data tujuan, lalu cek ringkasan. Pembayaran belum dibuka, jadi belum bisa membeli.</p></details><details class="card"><summary>Di mana menemukan ID pemain?</summary><p>Umumnya di halaman profil dalam game. Salin persis, termasuk Server ID jika diminta.</p></details><details class="card"><summary>Apakah akun saya aman?</summary><p>NOL PAY tidak meminta password atau kode OTP game. Jangan berikan kepada siapa pun.</p></details><details class="card"><summary>Apa arti status pesanan?</summary><p>Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.</p></details><details class="card"><summary>Bagaimana menghubungi bantuan?</summary><p>Tiket bantuan akan tersedia setelah fitur akun dibuka.</p></details></div>`;
   if (page) view.innerHTML = skeleton(6); else homeShell();
