@@ -327,11 +327,11 @@ function account() {
 
 // lencana level member. Masih contoh: level asli nanti ditentukan server dari transaksi sukses.
 const LEVELS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
-const badge = level => `<span class="badge ${level.toLowerCase()}">★ ${level}</span>`;
+const levelBadge = level => `<span class="lvl ${level.toLowerCase()}">★ ${level}</span>`;
 function profile() {
   view.innerHTML = `<div class="account"><h1 class="title">Profil</h1>
-    <div class="auth profile"><p>Contoh tampilan</p><h2>Member NOL PAY</h2>${badge('Silver')}</div>
-    <h2>Level member</h2><div class="levels">${LEVELS.map(badge).join('')}</div></div>`;
+    <div class="auth profile"><p>Contoh tampilan</p><h2>Member NOL PAY</h2>${levelBadge('Silver')}</div>
+    <h2>Level member</h2><div class="levels">${LEVELS.map(levelBadge).join('')}</div></div>`;
 }
 
 let turn = 0;
