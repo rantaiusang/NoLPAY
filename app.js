@@ -346,7 +346,7 @@ function helpPage() {
     ['Apa arti status pesanan?', 'Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.'],
     ['Bagaimana menghubungi bantuan?', 'Jika ada kendala, hubungi kami lewat WhatsApp di +62 816-253-606.'],
   ];
-  return `<div class="narrow-page"><h1 class="title">Pusat bantuan</h1>${faq.map(([q, a], i) => `<div class="card faq"><button type="button" class="faq-q" id="faq-q${i}" aria-expanded="false" aria-controls="faq-a${i}">${q}</button><div class="faq-a" id="faq-a${i}" role="region" aria-labelledby="faq-q${i}"><div><p>${a}</p></div></div></div>`).join('')}<div class="faq-contact"><p>Masih ada kendala?</p>${waButton}</div></div>`;
+  return `<div class="narrow-page"><h1 class="title">Pusat bantuan</h1>${faq.map(([q, a], i) => `<div class="card faq"><button type="button" class="faq-q" id="faq-q${i}" aria-expanded="false" aria-controls="faq-a${i}">${q}</button><div class="faq-a" id="faq-a${i}" role="region" aria-labelledby="faq-q${i}"><div><p>${a}</p></div></div></div>`).join('')}<div class="faq-contact"><p>Masih ada kendala?</p><div class="wa-box">${waButton}</div></div></div>`;
 }
 view.addEventListener('click', e => {
   const btn = e.target.closest('.faq-q');
