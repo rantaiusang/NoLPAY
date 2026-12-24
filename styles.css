@@ -193,3 +193,7 @@ body:not(.is-admin) .grid.products>.product{border:1.5px solid var(--primary);an
 .suggest a:hover,.suggest a:focus-visible{background:var(--soft)}
 .suggest .media{width:40px;flex:none;border-radius:10px}
 .suggest p{margin:0;padding:10px;font-size:.9rem}
+
+/* placeholder pencarian beranda tidak terpotong di HP */
+.herosearch input{padding-inline:8px;text-overflow:ellipsis}
+@media(max-width:480px){.herosearch input::placeholder{font-size:clamp(.66rem,3.3vw,.9rem)}.herosearch .btn{padding-inline:14px}}
