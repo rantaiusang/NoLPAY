@@ -103,7 +103,7 @@ a.card:active,button.card:active{transform:scale(.98);border-color:var(--primary
 /* keadaan kosong, memuat, bantuan, dialog, toast */
 .empty{padding:36px 20px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--muted);text-align:center}.empty h3{margin-bottom:6px}.empty .btn{margin-top:16px}
 .empty>.ic{width:44px;height:44px;margin:0 auto 12px;display:block;color:var(--ink)}
-.sk{height:220px;border-radius:var(--radius);background:linear-gradient(100deg,#e7ecef 40%,#f5f8f9 50%,#e7ecef 60%) 0 0/300% 100%;animation:shimmer 1.3s linear infinite}
+.sk{height:220px;border-radius:var(--radius);background:linear-gradient(100deg,#e7ecef 40%,#f5f8f9 50%,#e7ecef 60%) 0 0/300% 100%;animation:shimmer .9s linear infinite}
 .loading{margin-top:24px}
 details{margin-bottom:10px}summary{cursor:pointer;min-height:32px;font-weight:700}details[open] p{margin-top:8px;animation:in .2s ease-out}
 .narrow-page{max-width:720px;margin:0 auto}
@@ -216,3 +216,6 @@ body:not(.is-admin) .grid.products>.product{border:1.5px solid var(--primary);an
 @keyframes live-blink{50%{opacity:.2;box-shadow:none}}
 @keyframes box-glow{50%{box-shadow:0 0 26px rgba(34,230,208,.8),inset 0 0 22px rgba(123,108,255,.5)}}
 @media(prefers-reduced-motion:reduce){.summary .glowbox,.summary .glowbox .stock::before{animation:none}}
+
+/* kotak slogan footer: menyembul, senada dengan kotak menu */
+.foot .tagline-box{margin-top:16px;padding:16px 18px;border:1.5px solid var(--primary);border-radius:var(--radius);background:linear-gradient(180deg,var(--surface),var(--soft));color:var(--ink);font-weight:700;font-size:.95rem;line-height:1.55;transform:translateY(-3px);box-shadow:0 5px 0 #21c6b755,0 14px 28px #071a2226,0 0 18px #21c6b74d}
