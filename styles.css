@@ -205,3 +205,14 @@ body:not(.is-admin) .grid.products>.product{border:1.5px solid var(--primary);an
 .glow-title span{display:block;background:linear-gradient(90deg,#fff,#7ff6e6,#ffe29a,#fff) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px rgba(127,246,230,.55));animation:glow-run 6s linear infinite}
 @keyframes glow-run{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){.glow-title::before,.glow-title span{animation:none}}
+
+/* kotak menyala di halaman produk */
+.summary .glowbox{margin-top:14px;padding:16px;border-radius:18px;color:#fff;background:linear-gradient(135deg,#07152f,#12245a 55%,#0a3b4a);border:1px solid #22e6d0;box-shadow:0 0 14px rgba(34,230,208,.5),inset 0 0 18px rgba(123,108,255,.35);animation:box-glow 2.8s ease-in-out infinite}
+.summary .glowbox>*{margin:0}.summary .glowbox>*+*{margin-top:8px}
+.summary .glowbox h1,.summary .glowbox p{color:#fff}
+.summary .glowbox .tag{background:rgba(255,255,255,.14);color:#fff}
+.summary .glowbox .stock{display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:99px;border:1px solid #3dff9a;background:rgba(61,255,154,.14);color:#7dffbc;font-weight:700}
+.summary .glowbox .stock::before{content:"";width:9px;height:9px;margin:0;border-radius:50%;background:#3dff9a;box-shadow:0 0 8px 2px #3dff9a;animation:live-blink 1s ease-in-out infinite}
+@keyframes live-blink{50%{opacity:.2;box-shadow:none}}
+@keyframes box-glow{50%{box-shadow:0 0 26px rgba(34,230,208,.8),inset 0 0 22px rgba(123,108,255,.5)}}
+@media(prefers-reduced-motion:reduce){.summary .glowbox,.summary .glowbox .stock::before{animation:none}}
