@@ -167,9 +167,9 @@ function runSlider() {
 }
 
 function home({ games }) {
-  view.innerHTML = `<section class="hero"><h1>Your Digital Playground</h1>
+  view.innerHTML = `<section class="hero"><h1 class="glow-title"><span>Your Digital Playground</span></h1>
     <p>Semua kebutuhan top up game dan hiburan digital favoritmu ada di sini</p>
-    <form class="herosearch" id="hero-search" role="search"><input type="search" name="q" placeholder="Cari produk digital favoritmu..." aria-label="Cari produk"><button class="btn">Cari</button></form>
+    <form class="herosearch" id="hero-search" role="search"><input type="search" name="q" placeholder="Cari produk favoritmu..." aria-label="Cari produk"><button class="btn">Cari</button></form>
     <p style="margin:14px auto 0">Mudah dicari. Harga transparan. Praktis digunakan.</p></section>
     ${slider(games)}
     <div class="head"><h2>Produk pilihan</h2><a href="#/katalog">Lihat semua</a></div>${cards(games.slice(0, 4))}`;
