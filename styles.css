@@ -260,3 +260,17 @@ body:not(.is-admin) .grid.products>.product{border:1.5px solid var(--primary);an
 .faq-contact{margin-top:24px;text-align:center}.faq-contact p{margin-bottom:10px;font-weight:600}
 .btn.wa{text-decoration:none}
 @media(prefers-reduced-motion:reduce){.faq,.faq-a,.faq-q::after{transition:none}}
+
+/* Kotak bantuan seragam, jawaban di dalam kotak */
+.narrow-page .faq,.faq-contact{width:100%;border-radius:var(--radius)}
+.faq-q{min-height:72px}
+.faq-a p{margin:0 12px 12px;padding:12px 14px;border-radius:14px;background:var(--soft);color:var(--text)}
+.faq-contact{margin-top:10px;padding:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+
+/* Menu bawah menyala */
+.tabbar{box-shadow:0 -6px 22px #21c6b733;border-top-color:#21c6b766}
+.tabbar a.on span{background:var(--primary);color:var(--navy);box-shadow:0 0 10px #21c6b7,0 0 22px #21c6b7aa;animation:tab-glow 2s ease-in-out infinite}
+.tabbar a.on{color:var(--ink);text-shadow:0 0 8px #21c6b799}
+.tabbar a:active span{box-shadow:0 0 16px #21c6b7}
+@keyframes tab-glow{50%{box-shadow:0 0 4px #21c6b7,0 0 10px #21c6b766}}
+@media(prefers-reduced-motion:reduce){.tabbar a.on span{animation:none}}
