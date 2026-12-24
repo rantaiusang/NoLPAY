@@ -245,3 +245,18 @@ body:not(.is-admin) .grid.products>.product{border:1.5px solid var(--primary);an
 .lvl.gold{background:#ffe59a;color:#6a4b00}
 .lvl.platinum{background:#d9d6ff;color:#2f2780}
 .profile-link{display:block;margin-top:16px;text-align:center;color:var(--ink);font-weight:700}
+
+/* Akordeon pusat bantuan */
+.faq{padding:0;margin-bottom:10px;overflow:hidden;transition:border-color var(--ease),box-shadow var(--ease)}
+.faq.open{border-color:var(--primary);box-shadow:var(--lift)}
+.faq-q{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:14px 16px;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.faq-q::after{content:"";flex:none;width:8px;height:8px;margin-right:4px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .3s ease}
+.faq.open .faq-q::after{transform:rotate(225deg)}
+.faq-q:focus-visible{outline:2px solid var(--ink);outline-offset:-4px;border-radius:var(--radius)}
+.faq-a{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .3s ease,opacity .25s ease,visibility .3s}
+.faq.open .faq-a{grid-template-rows:1fr;opacity:1;visibility:visible}
+.faq-a>div{overflow:hidden;min-height:0}
+.faq-a p{margin:0;padding:0 16px 16px;color:var(--muted)}
+.faq-contact{margin-top:24px;text-align:center}.faq-contact p{margin-bottom:10px;font-weight:600}
+.btn.wa{text-decoration:none}
+@media(prefers-reduced-motion:reduce){.faq,.faq-a,.faq-q::after{transition:none}}
