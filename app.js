@@ -166,15 +166,52 @@ function runSlider() {
   }, 4000);
 }
 
-function home({ games }) {
+// placeholder pencarian diketik seperti orang mengetik; berhenti saat kolom dipakai
+function typing(input) {
+  const text = 'Cari produk favoritmu...';
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let i = 0, step = 1;
+  const tick = () => {
+    if (!input.isConnected) return;
+    if (document.activeElement === input || input.value) { input.placeholder = text; i = 0; step = 1; return setTimeout(tick, 600); }
+    i += step;
+    input.placeholder = text.slice(0, i) + '|';
+    let wait = step > 0 ? 70 + Math.random() * 80 : 35;
+    if (i >= text.length) { step = -1; wait = 1600; }
+    else if (i <= 0) { step = 1; wait = 400; }
+    setTimeout(tick, wait);
+  };
+  tick();
+}
+
+// salinan ringan daftar produk beranda (tanpa harga) agar kunjungan berikutnya langsung tampil
+const HOME_KEY = 'np_home';
+const savedHome = () => { try { return JSON.parse(localStorage.getItem(HOME_KEY)) || null; } catch { return null; } };
+function saveHome(games) {
+  const light = games.slice(0, 8).map(({ name, slug, logo_url, banner_url, cat, packs }) => ({ name, slug, logo_url, banner_url, cat,
+    packs: packs.filter(p => p.image_url).slice(0, 1).map(p => ({ image_url: p.image_url })) }));
+  try { localStorage.setItem(HOME_KEY, JSON.stringify(light)); } catch {}
+}
+
+const skeleton = n => `<div class="grid products loading" role="status" aria-label="Memuat">${'<div class="sk"></div>'.repeat(n)}</div>`;
+
+// kerangka beranda tampil langsung, tanpa menunggu data
+function homeShell() {
   view.innerHTML = `<section class="hero"><h1 class="glow-title"><span>Your Digital Playground</span></h1>
     <p>Semua kebutuhan top up game dan hiburan digital favoritmu ada di sini</p>
     <form class="herosearch" id="hero-search" role="search"><input type="search" name="q" placeholder="Cari produk favoritmu..." aria-label="Cari produk"><button class="btn">Cari</button></form>
     <p style="margin:14px auto 0">Mudah dicari. Harga transparan. Praktis digunakan.</p></section>
-    ${slider(games)}
-    <div class="head"><h2>Produk pilihan</h2><a href="#/katalog">Lihat semua</a></div>${cards(games.slice(0, 4))}`;
+    <div id="home-data">${skeleton(4)}</div>`;
   $('#hero-search').onsubmit = search;
   suggest($('#hero-search'));
+  typing($('#hero-search input'));
+  const old = savedHome();
+  if (old?.length) homeData(old);
+}
+
+function homeData(games) {
+  $('#home-data').innerHTML = `${slider(games)}
+    <div class="head"><h2>Produk pilihan</h2><a href="#/katalog">Lihat semua</a></div>${cards(games.slice(0, 4))}`;
   runSlider();
 }
 
@@ -275,16 +312,16 @@ async function route() {
   if (page === 'admin') return window.npAdmin ? window.npAdmin() : view.innerHTML = empty('Halaman admin gagal dimuat. Muat ulang halaman ini.');
   if (page === 'transaksi') return view.innerHTML = transactions;
   if (page === 'bantuan') return view.innerHTML = `<div class="narrow-page"><h1 class="title">Pusat bantuan</h1><details class="card"><summary>Bagaimana cara top up?</summary><p>Pilih produk, pilih nominal, isi data tujuan, lalu cek ringkasan. Pembayaran belum dibuka, jadi belum bisa membeli.</p></details><details class="card"><summary>Di mana menemukan ID pemain?</summary><p>Umumnya di halaman profil dalam game. Salin persis, termasuk Server ID jika diminta.</p></details><details class="card"><summary>Apakah akun saya aman?</summary><p>NOL PAY tidak meminta password atau kode OTP game. Jangan berikan kepada siapa pun.</p></details><details class="card"><summary>Apa arti status pesanan?</summary><p>Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.</p></details><details class="card"><summary>Bagaimana menghubungi bantuan?</summary><p>Tiket bantuan akan tersedia setelah fitur akun dibuka.</p></details></div>`;
-  view.innerHTML = `<div class="grid products loading" role="status" aria-label="Memuat">${'<div class="sk"></div>'.repeat(6)}</div>`;
+  if (page) view.innerHTML = skeleton(6); else homeShell();
   try {
     const data = await load(); if (stale()) return;
     if (page === 'katalog') catalog(data, decodeURIComponent(slug));
     else if (page === 'produk' || page === 'game') await detail(data, decodeURIComponent(slug), stale);
-    else home(data);
+    else { homeData(data.games); saveHome(data.games); }
   } catch (e) {
     if (stale()) return;
     console.error(e);
-    view.innerHTML = empty(`Data belum bisa dimuat. ${db ? 'Periksa koneksi Anda.' : esc(e.message)}<br><br><button class="btn" id="retry">Coba lagi</button>`);
+    ($('#home-data') || view).innerHTML = empty(`Data belum bisa dimuat. ${db ? 'Periksa koneksi Anda.' : esc(e.message)}<br><br><button class="btn" id="retry">Coba lagi</button>`);
     $('#retry').onclick = route;
   }
 }
