@@ -335,6 +335,29 @@ function profile() {
 }
 
 let turn = 0;
+// Pusat bantuan: hanya satu pertanyaan yang terbuka.
+const WA_URL = 'https://wa.me/62816253606?text=' + encodeURIComponent('Halo NOL PAY, saya butuh bantuan. Kendala saya: ');
+const waButton = `<a class="btn wa" href="${WA_URL}" target="_blank" rel="noopener noreferrer">Chat WhatsApp</a>`;
+function helpPage() {
+  const faq = [
+    ['Bagaimana cara top up?', 'Pilih produk, pilih nominal, isi data tujuan, lalu cek ringkasan. Pembayaran belum dibuka, jadi belum bisa membeli.'],
+    ['Di mana menemukan ID pemain?', 'Umumnya di halaman profil dalam game. Salin persis, termasuk Server ID jika diminta.'],
+    ['Apakah akun saya aman?', 'NOL PAY tidak meminta password atau kode OTP game. Jangan berikan kepada siapa pun.'],
+    ['Apa arti status pesanan?', 'Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.'],
+    ['Bagaimana menghubungi bantuan?', 'Jika ada kendala, hubungi kami lewat WhatsApp di +62 816-253-606.'],
+  ];
+  return `<div class="narrow-page"><h1 class="title">Pusat bantuan</h1>${faq.map(([q, a], i) => `<div class="card faq"><button type="button" class="faq-q" id="faq-q${i}" aria-expanded="false" aria-controls="faq-a${i}">${q}</button><div class="faq-a" id="faq-a${i}" role="region" aria-labelledby="faq-q${i}"><div><p>${a}</p></div></div></div>`).join('')}<div class="faq-contact"><p>Masih ada kendala?</p>${waButton}</div></div>`;
+}
+view.addEventListener('click', e => {
+  const btn = e.target.closest('.faq-q');
+  if (!btn) return;
+  const open = btn.getAttribute('aria-expanded') !== 'true';
+  view.querySelectorAll('.faq-q').forEach(b => {
+    const on = open && b === btn;
+    b.setAttribute('aria-expanded', on);
+    b.parentElement.classList.toggle('open', on);
+  });
+});
 async function route() {
   const mine = ++turn, stale = () => mine !== turn;
   const [, page = '', slug = ''] = location.hash.split('/');
@@ -349,7 +372,7 @@ async function route() {
   if (page === 'admin') return window.npAdmin ? window.npAdmin() : view.innerHTML = empty('Halaman admin gagal dimuat. Muat ulang halaman ini.');
   if (page === 'akun') return slug === 'profil' ? profile() : account();
   if (page === 'transaksi') return view.innerHTML = transactions;
-  if (page === 'bantuan') return view.innerHTML = `<div class="narrow-page"><h1 class="title">Pusat bantuan</h1><details class="card"><summary>Bagaimana cara top up?</summary><p>Pilih produk, pilih nominal, isi data tujuan, lalu cek ringkasan. Pembayaran belum dibuka, jadi belum bisa membeli.</p></details><details class="card"><summary>Di mana menemukan ID pemain?</summary><p>Umumnya di halaman profil dalam game. Salin persis, termasuk Server ID jika diminta.</p></details><details class="card"><summary>Apakah akun saya aman?</summary><p>NOL PAY tidak meminta password atau kode OTP game. Jangan berikan kepada siapa pun.</p></details><details class="card"><summary>Apa arti status pesanan?</summary><p>Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.</p></details><details class="card"><summary>Bagaimana menghubungi bantuan?</summary><p>Tiket bantuan akan tersedia setelah fitur akun dibuka.</p></details></div>`;
+  if (page === 'bantuan') return view.innerHTML = helpPage();
   if (page) view.innerHTML = skeleton(6); else homeShell();
   try {
     const data = await load(); if (stale()) return;
