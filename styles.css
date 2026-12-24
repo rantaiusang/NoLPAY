@@ -194,6 +194,14 @@ body:not(.is-admin) .grid.products>.product{border:1.5px solid var(--primary);an
 .suggest .media{width:40px;flex:none;border-radius:10px}
 .suggest p{margin:0;padding:10px;font-size:.9rem}
 
-/* placeholder pencarian beranda tidak terpotong di HP */
+/* kolom pencarian beranda: ukuran tulisan normal */
 .herosearch input{padding-inline:8px;text-overflow:ellipsis}
-@media(max-width:480px){.herosearch input::placeholder{font-size:clamp(.66rem,3.3vw,.9rem)}.herosearch .btn{padding-inline:14px}}
+@media(max-width:380px){.herosearch .btn{padding-inline:12px}}
+
+/* kotak judul premium menyala */
+.hero h1.glow-title{position:relative;isolation:isolate;max-width:640px;padding:28px 18px;border-radius:24px;background:linear-gradient(135deg,#07152f,#12245a 55%,#0a3b4a);box-shadow:0 0 24px rgba(34,230,208,.45),0 14px 44px rgba(91,92,255,.35)}
+.glow-title::before{content:"";position:absolute;inset:-2px;z-index:-1;border-radius:26px;background:linear-gradient(90deg,#22e6d0,#7b6cff,#ffd36b,#22e6d0) 0 0/200% 100%;animation:glow-run 4s linear infinite}
+.glow-title::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:24px;background:radial-gradient(circle at 50% 0,rgba(120,240,255,.28),transparent 60%),linear-gradient(135deg,#07152f,#12245a 55%,#0a3b4a)}
+.glow-title span{display:block;background:linear-gradient(90deg,#fff,#7ff6e6,#ffe29a,#fff) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px rgba(127,246,230,.55));animation:glow-run 6s linear infinite}
+@keyframes glow-run{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.glow-title::before,.glow-title span{animation:none}}
