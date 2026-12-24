@@ -197,10 +197,8 @@ const skeleton = n => `<div class="grid products loading" role="status" aria-lab
 
 // kerangka beranda tampil langsung, tanpa menunggu data
 function homeShell() {
-  view.innerHTML = `<section class="hero"><h1 class="glow-title"><span>Your Digital Playground</span></h1>
-    <p>Semua kebutuhan top up game dan hiburan digital favoritmu ada di sini</p>
-    <form class="herosearch" id="hero-search" role="search"><input type="search" name="q" placeholder="Cari produk favoritmu..." aria-label="Cari produk"><button class="btn">Cari</button></form>
-    <p style="margin:14px auto 0">Mudah dicari. Harga transparan. Praktis digunakan.</p></section>
+  view.innerHTML = `<section class="hero"><h1 class="glow-title"><span>Mudah dicari.</span><span>Harga transparan.</span><span>Praktis digunakan.</span></h1>
+    <form class="herosearch" id="hero-search" role="search"><input type="search" name="q" placeholder="Cari produk favoritmu..." aria-label="Cari produk"><button class="btn">Cari</button></form></section>
     <div id="home-data">${skeleton(4)}</div>`;
   $('#hero-search').onsubmit = search;
   suggest($('#hero-search'));
