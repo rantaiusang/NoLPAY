@@ -5,8 +5,8 @@
   const ITEMS = [
     ['Game', /game/, '#3d6bff', '#1c2fa8', '<path d="M7 7h10a5 5 0 0 1 5 5v2a3 3 0 0 1-5.5 1.7L15 14H9l-1.5 1.7A3 3 0 0 1 2 14v-2a5 5 0 0 1 5-5Z"/><path d="M7 9.500v3M5.500 11h3M15.500 10h.01M18 12h.01"/>'],
     ['Pulsa & Data', /pulsa|data|phone/, '#22d3ee', '#1667c9', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10.500 18h3"/>'],
-    ['Marketplace', /marketplace|digital|langganan/, '#8b7cf6', '#4a35c4', '<path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM9 20v-5h6v5"/>'],
-    ['Penginapan', /hotel|inap|travel/, '#31537f', '#0b1b3f', '<path d="M3 21V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v16M16 9h3a2 2 0 0 1 2 2v10M2 21h20M7 7h1M11 7h1M7 11h1M11 11h1M8 21v-5h3v5"/>'],
+    ['Marketplace', /^(?!.*langganan).*(marketplace|digital)/, '#8b7cf6', '#4a35c4', '<path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM9 20v-5h6v5"/>'],
+    ['Langganan', /langganan|subscri|stream/, '#31537f', '#0b1b3f', '<path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>'],
     ['Hadiah', /gift|voucher|hadiah/, '#b18cff', '#6d3fd1', '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M3 12h18M12 8v13M12 8C9 8 7 7 7 5.500S9 3 12 8c3-5 5-4 5-2.500S15 8 12 8"/>'],
     ['Sosial', /sosial|social/, '#35b6ff', '#2456ff', '<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"/><path d="M9 11h.01M13 11h.01M17 11h.01"/>']
   ];
