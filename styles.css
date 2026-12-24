@@ -347,3 +347,24 @@ footer .foot>div:first-child .tagline-box{
   margin:12px 0 0;padding:0;border:0;border-radius:0;
   background:none;box-shadow:none;transform:none}
 footer .foot>div:first-child .tagline-box:hover{transform:none;box-shadow:none}
+
+/* Logo dan tagline di bagian kiri */
+header.site .logo{flex:0 0 auto;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px}
+header.site .logo-tag{font-size:.62rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink);white-space:nowrap;line-height:1.2}
+
+/* Kotak slogan beranda: putih menyembul dan menyala */
+.hero h1.glow-title{max-width:640px;margin-bottom:28px;padding:26px 16px;font-size:clamp(1.45rem,6.4vw,2.2rem);line-height:1.35;
+  background:linear-gradient(180deg,#fff 0%,#fff 60%,#f4f7f9 100%);border:1px solid #fff;
+  box-shadow:inset 0 -4px 8px #071a220f,0 5px 0 #d3dade,0 14px 26px #071a2229,0 0 18px 6px #fff,0 0 34px 8px #21c6b766;
+  animation:white-glow 3s ease-in-out infinite}
+.hero h1.glow-title::before,.hero h1.glow-title::after{display:none}
+@keyframes white-glow{50%{box-shadow:inset 0 -4px 8px #071a220f,0 5px 0 #d3dade,0 14px 26px #071a2229,0 0 24px 10px #fff,0 0 48px 12px #21c6b799}}
+
+/* Tulisan slogan hidup: muncul bergantian, warna mengalir */
+.hero h1.glow-title span{background:linear-gradient(90deg,#071a22,#08746b,#2456ff,#08746b,#071a22) 0 0/200% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 6px #21c6b759);
+  animation:slogan-in .7s cubic-bezier(.2,.7,.3,1) both,glow-run 4s linear infinite}
+.hero h1.glow-title span:nth-child(2){animation-delay:.25s,.4s}
+.hero h1.glow-title span:nth-child(3){animation-delay:.5s,.8s}
+@keyframes slogan-in{from{opacity:0;transform:translateY(16px) scale(.94)}}
+@media(prefers-reduced-motion:reduce){.hero h1.glow-title,.hero h1.glow-title span{animation:none}}
