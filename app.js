@@ -262,7 +262,7 @@ async function detail({ games }, slug, stale) {
       <aside class="card summary"><div id="pic">${media(gameImages(g), g.cat, g.name)}</div>
         <div class="glowbox"><h1 class="title">${esc(g.name)}</h1>${g.publisher ? `<p>${esc(g.publisher)}</p>` : ''}
         <div class="tags">${g.cat ? `<small class="tag">${esc(g.cat.name)}</small>` : ''}<span class="stock">Tersedia</span></div></div>
-        <div class="glowbox"><p class="desc">Top up lebih mudah dengan berbagai pilihan nominal. Pilih produk favoritmu, tentukan jumlahnya, dan nikmati pengalaman transaksi praktis bersama NoL PAY</p></div></aside>
+        <div class="glowbox"><h3 class="desc-title">Top up ${esc(g.name)}, tanpa ribet</h3><p class="desc">${esc(g.description || 'Pilih nominal yang pas, isi data tujuan, lalu cek lagi pesananmu sebelum lanjut.')}</p><ul class="points"><li>Harga terlihat jelas di tiap nominal</li><li>Pilih nominal sesuai kebutuhan</li><li>Ringkasan bisa dicek dulu</li></ul></div></aside>
       <div>
         <h2>Pilih nominal</h2>${groups.map(([name, packs]) => `${name ? `<h3 class="variant">${esc(name)}</h3>` : ''}<div class="grid packs">${packs.map(tile).join('')}</div>`).join('')}
         <h2>Data tujuan</h2>${fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" data-field type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.')}
