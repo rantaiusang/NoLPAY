@@ -325,3 +325,25 @@ footer .foot>div>img{width:100%;height:54px;padding:10px 16px;object-fit:contain
 /* Kolom tombol WhatsApp */
 .narrow-page .wa-box{padding:10px;border-radius:18px}
 .narrow-page .wa-box .btn{width:100%}
+
+/* Judul dan deskripsi produk: kotak putih menyembul */
+.summary .glowbox{
+  color:var(--text);background:linear-gradient(180deg,#fff 0%,#fff 60%,#f1f3f5 100%);
+  border:1px solid #dde3e7;animation:none;
+  box-shadow:inset 0 2px 0 #fff,inset 0 -4px 8px #071a220f,0 4px 0 #d3dade,0 12px 22px #071a2233}
+.summary .glowbox h1,.summary .glowbox h3{color:var(--navy)}
+.summary .glowbox p{color:var(--text)}
+.summary .glowbox .tag{background:var(--soft);color:var(--ink)}
+.summary .glowbox .stock{border-color:#14864a;background:#e8f7ee;color:#0f6b3b}
+
+/* Footer: logo dan slogan dalam satu kotak */
+footer .foot>div:first-child{
+  padding:18px 16px;border-radius:var(--radius);
+  background:linear-gradient(180deg,#fff 0%,#fff 60%,#f1f3f5 100%);
+  border:1px solid #dde3e7;
+  box-shadow:inset 0 2px 0 #fff,inset 0 -4px 8px #071a220f,0 4px 0 #d3dade,0 12px 22px #071a2233}
+footer .foot>div:first-child>img{height:38px;padding:0;border:0;background:none;box-shadow:none}
+footer .foot>div:first-child .tagline-box{
+  margin:12px 0 0;padding:12px 0 0;border:0;border-top:1px solid #dde3e7;border-radius:0;
+  background:none;box-shadow:none;transform:none}
+footer .foot>div:first-child .tagline-box:hover{transform:none;box-shadow:none}
