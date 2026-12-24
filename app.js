@@ -297,6 +297,33 @@ function search(e) {
 // belum ada mekanisme pesanan atau pembayaran: jangan menampilkan transaksi apa pun
 const transactions = `<div class="narrow-page"><h1 class="title">Transaksi</h1><div class="empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg><h3>Belum ada transaksi</h3><p>Pembayaran belum dibuka, jadi belum ada pesanan yang bisa dipantau.</p><a class="btn" href="#/katalog">Lihat katalog</a></div></div>`;
 
+// halaman Akun: Daftar dan Masuk. Belum tersambung ke server, jadi tidak ada data yang dikirim atau disimpan.
+function account() {
+  const field = (id, label, type, attrs = '') => `<label for="${id}">${label}</label><input id="${id}" name="${id}" type="${type}" required ${attrs}>`;
+  view.innerHTML = `<div class="account"><h1 class="title">Akun</h1>
+    <div class="auth-tabs" role="group" aria-label="Pilih formulir"><button type="button" data-tab="reg" aria-pressed="true">Daftar</button><button type="button" data-tab="log" aria-pressed="false">Masuk</button></div>
+    <form class="auth" id="reg"><h2>Register Member</h2>
+      ${field('reg-user', 'Username', 'text', 'autocomplete="username" minlength="4" maxlength="20" pattern="[A-Za-z0-9_]+" title="Huruf, angka, atau garis bawah"')}
+      ${field('reg-wa', 'No. WhatsApp', 'tel', 'autocomplete="tel" inputmode="numeric" placeholder="08xxxxxxxxxx" pattern="(08|628)[0-9]{7,12}" title="Awali dengan 08 atau 628"')}
+      ${field('reg-pass', 'Password', 'password', 'autocomplete="new-password" minlength="8"')}
+      ${field('reg-pass2', 'Ulangi Password', 'password', 'autocomplete="new-password"')}
+      <button class="btn">Register Akun</button><p class="auth-note" role="status"></p></form>
+    <form class="auth" id="log" hidden><h2>Login Member</h2><p>Masuk menggunakan akun yang sudah terdaftar</p>
+      ${field('log-user', 'Username', 'text', 'autocomplete="username"')}
+      ${field('log-pass', 'Password', 'password', 'autocomplete="current-password"')}
+      <button class="btn">Login</button><p class="auth-note" role="status"></p></form></div>`;
+  const tabs = [...view.querySelectorAll('[data-tab]')];
+  tabs.forEach(t => t.onclick = () => tabs.forEach(x => {
+    x.setAttribute('aria-pressed', x === t); $('#' + x.dataset.tab).hidden = x !== t;
+  }));
+  const p1 = $('#reg-pass'), p2 = $('#reg-pass2');
+  p1.oninput = p2.oninput = () => p2.setCustomValidity(p2.value && p2.value !== p1.value ? 'Password tidak sama' : '');
+  view.querySelectorAll('.auth').forEach(f => f.onsubmit = e => {
+    e.preventDefault();
+    f.querySelector('.auth-note').textContent = f.id === 'reg' ? 'Pendaftaran belum aktif. Akun belum dibuat.' : 'Login belum aktif. Anda belum masuk.';
+  });
+}
+
 let turn = 0;
 async function route() {
   const mine = ++turn, stale = () => mine !== turn;
@@ -310,6 +337,7 @@ async function route() {
   scrollTo(0, 0);
   if (page === 'admin') cache = null; // perubahan admin harus terbaca saat kembali ke katalog
   if (page === 'admin') return window.npAdmin ? window.npAdmin() : view.innerHTML = empty('Halaman admin gagal dimuat. Muat ulang halaman ini.');
+  if (page === 'akun') return account();
   if (page === 'transaksi') return view.innerHTML = transactions;
   if (page === 'bantuan') return view.innerHTML = `<div class="narrow-page"><h1 class="title">Pusat bantuan</h1><details class="card"><summary>Bagaimana cara top up?</summary><p>Pilih produk, pilih nominal, isi data tujuan, lalu cek ringkasan. Pembayaran belum dibuka, jadi belum bisa membeli.</p></details><details class="card"><summary>Di mana menemukan ID pemain?</summary><p>Umumnya di halaman profil dalam game. Salin persis, termasuk Server ID jika diminta.</p></details><details class="card"><summary>Apakah akun saya aman?</summary><p>NOL PAY tidak meminta password atau kode OTP game. Jangan berikan kepada siapa pun.</p></details><details class="card"><summary>Apa arti status pesanan?</summary><p>Pembayaran diterima belum berarti top up selesai. Pesanan selesai hanya jika supplier menyatakan berhasil.</p></details><details class="card"><summary>Bagaimana menghubungi bantuan?</summary><p>Tiket bantuan akan tersedia setelah fitur akun dibuka.</p></details></div>`;
   if (page) view.innerHTML = skeleton(6); else homeShell();
