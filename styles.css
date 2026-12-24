@@ -237,11 +237,11 @@ body:not(.is-admin) .grid.products>.product{border:1.5px solid var(--primary);an
 .auth .auth-note:empty{display:none}
 
 /* profil dan lencana level */
-.profile{text-align:center}.profile .badge{margin-top:12px}
+.profile{text-align:center}.profile .lvl{margin-top:12px}
 .levels{display:flex;flex-wrap:wrap;gap:10px}
-.badge{display:inline-flex;gap:6px;padding:6px 16px;border-radius:99px;font-weight:700;font-size:.85rem;border:1px solid #00000022}
-.badge.bronze{background:#f3d6bd;color:#6b3410}
-.badge.silver{background:#e3e8ee;color:#3b4754}
-.badge.gold{background:#ffe59a;color:#6a4b00}
-.badge.platinum{background:#d9d6ff;color:#2f2780}
+.lvl{display:inline-flex;gap:6px;padding:6px 16px;border-radius:99px;font-weight:700;font-size:.85rem;border:1px solid #00000022}
+.lvl.bronze{background:#f3d6bd;color:#6b3410}
+.lvl.silver{background:#e3e8ee;color:#3b4754}
+.lvl.gold{background:#ffe59a;color:#6a4b00}
+.lvl.platinum{background:#d9d6ff;color:#2f2780}
 .profile-link{display:block;margin-top:16px;text-align:center;color:var(--ink);font-weight:700}
