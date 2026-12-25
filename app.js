@@ -435,6 +435,7 @@ function account() {
       <button class="btn">Login</button><p class="auth-note" role="status"></p></form>
     <a class="profile-link" href="#/akun/profil">Lihat contoh profil</a></div>`;
   const tabs = [...view.querySelectorAll('[data-tab]')];
+  window.npPiMount?.(view.querySelector('.account'), db);
   tabs.forEach(t => t.onclick = () => tabs.forEach(x => {
     x.setAttribute('aria-pressed', x === t); $('#' + x.dataset.tab).hidden = x !== t;
   }));
