@@ -334,8 +334,55 @@ function search(e) {
   if (location.hash === '#/katalog') route(); else location.hash = '#/katalog';
 }
 
-// belum ada mekanisme pesanan atau pembayaran: jangan menampilkan transaksi apa pun
-const transactions = `<div class="narrow-page"><h1 class="title">Transaksi</h1><div class="empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg><h3>Belum ada transaksi</h3><p>Pembayaran belum dibuka, jadi belum ada pesanan yang bisa dipantau.</p><a class="btn" href="#/katalog">Lihat katalog</a></div></div>`;
+// halaman Transaksi: tamu cek pesanan pakai kode + WhatsApp; member juga melihat riwayatnya
+const STATUS = { pending: 'Menunggu pembayaran', paid: 'Pembayaran diterima', processing: 'Diproses', success: 'Berhasil', failed: 'Gagal', refunded: 'Dana dikembalikan' };
+const orderCard = o => `<div class="card"><h3>${esc(o.game_name || 'Produk')}</h3>
+  <p>${packName(o.package_name || '-')}</p>
+  <p>${Object.entries(o.target || {}).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join('<br>')}</p>
+  <p class="price">${rp(o.amount)}</p>
+  <p><b>${STATUS[o.status] || esc(o.status)}</b></p>
+  <small>#${esc(o.order_code)} · ${new Date(o.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</small></div>`;
+
+async function transactions(stale) {
+  view.innerHTML = `<div class="narrow-page"><h1 class="title">Transaksi</h1>
+    <form class="auth" id="track"><h2>Cek pesanan</h2>
+      <label for="trx-code">Kode pesanan</label><input id="trx-code" required autocomplete="off">
+      <label for="trx-wa">No. WhatsApp</label><input id="trx-wa" type="tel" inputmode="numeric" placeholder="08xxxxxxxxxx" required>
+      <button class="btn">Cek pesanan</button><p class="auth-note" role="status"></p></form>
+    <div id="trx-result"></div><div id="trx-history"></div></div>`;
+  const form = $('#track'), result = $('#trx-result'), history = $('#trx-history');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const note = form.querySelector('.auth-note'), btn = form.querySelector('button');
+    if (!db) return note.textContent = 'Supabase belum dikonfigurasi.';
+    btn.disabled = true; note.textContent = 'Mencari...'; result.innerHTML = '';
+    try {
+      const { data, error } = await db.rpc('np_track_order', { p_code: $('#trx-code').value, p_wa: $('#trx-wa').value });
+      if (error) throw error;
+      note.textContent = data.length ? '' : 'Pesanan tidak ditemukan. Periksa kode dan nomor WhatsApp.';
+      result.innerHTML = data.map(orderCard).join('');
+    } catch (err) {
+      console.error(err);
+      note.textContent = 'Data belum bisa dimuat. Coba lagi.';
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  if (!db) return;
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    if (stale() || !session) return;
+    const { data, error } = await db.from('np_orders')
+      .select('order_code,game_name,package_name,target,amount,status,created_at')
+      .eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(50);
+    if (stale()) return;
+    if (error) throw error;
+    history.innerHTML = `<h2>Riwayat saya</h2>${data.length ? data.map(orderCard).join('') : empty('Belum ada transaksi.')}`;
+  } catch (err) {
+    console.error(err);
+    if (!stale()) history.innerHTML = empty('Riwayat belum bisa dimuat.');
+  }
+}
 
 // halaman Akun: Daftar dan Masuk lewat Supabase Auth. Domain harus sama dengan yang di SQL.
 const MEMBER_DOMAIN = 'member.domainkamu.com';
@@ -437,7 +484,7 @@ async function route() {
   if (page === 'admin') cache = null; // perubahan admin harus terbaca saat kembali ke katalog
   if (page === 'admin') return window.npAdmin ? window.npAdmin() : view.innerHTML = empty('Halaman admin gagal dimuat. Muat ulang halaman ini.');
   if (page === 'akun') return slug === 'profil' ? profile() : account();
-  if (page === 'transaksi') return view.innerHTML = transactions;
+  if (page === 'transaksi') return transactions(stale);
   if (page === 'bantuan') return view.innerHTML = helpPage();
   if (page) view.innerHTML = skeleton(6); else homeShell();
   try {
