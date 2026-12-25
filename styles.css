@@ -394,3 +394,15 @@ footer .foot nav[aria-label="Profil"] a{
   transition:transform var(--ease),box-shadow var(--ease)}
 footer .foot nav[aria-label="Profil"] a:active{
   transform:translateY(2px);box-shadow:inset 0 2px 0 #fff,0 1px 0 #d3dade,0 3px 6px #071a2229}
+
+/* Halaman Transaksi: kotak putih menyembul */
+.narrow-page:has(#track) .auth,
+.narrow-page:has(#track) .card,
+.narrow-page:has(#track) .empty{
+  background:linear-gradient(180deg,#fff 0%,#fff 60%,#f1f3f5 100%);
+  border:1px solid #dde3e7;
+  box-shadow:inset 0 2px 0 #fff,inset 0 -4px 8px #071a220f,0 4px 0 #d3dade,0 12px 22px #071a2233}
+.narrow-page:has(#track) .card,
+.narrow-page:has(#track) .empty{margin-top:18px}
+.narrow-page:has(#track) h2{margin-top:22px}
+.narrow-page:has(#track) .auth h2{margin-top:0}
