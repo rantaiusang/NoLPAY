@@ -292,8 +292,8 @@ async function detail({ games }, slug, stale) {
     db.from('np_game_fields').select('field_key,label,placeholder,field_type,is_required').eq('game_id', g.id).order('sort_order'), variants(g.id)]);
   if (error) throw error;
   if (stale()) return;
-  // khusus Bigo: beri titik ribuan pada jumlah diamond (1000 -> 1.000)
-  const label = n => packName(/bigo/i.test(g.name) ? String(n).replace(/\d{4,}/g, d => d.replace(/\B(?=(\d{3})+$)/g, '.')) : n);
+  // Bigo dan Apple: beri titik ribuan pada nominal (100000 -> 100.000)
+  const label = n => packName(/bigo|apple|itunes/i.test(g.name) ? String(n).replace(/\d{4,}/g, d => d.replace(/\B(?=(\d{3})+$)/g, '.')) : n);
   const list = [...g.packs].sort((a, b) => a.selling_price - b.selling_price);
   const groups = v ? v.names.map(n => [n.name, list.filter(p => v.of.get(p.package_id) === n.id)]).filter(x => x[1].length) : [];
   const rest = list.filter(p => !groups.some(x => x[1].includes(p)));
@@ -337,7 +337,8 @@ function search(e) {
 // belum ada mekanisme pesanan atau pembayaran: jangan menampilkan transaksi apa pun
 const transactions = `<div class="narrow-page"><h1 class="title">Transaksi</h1><div class="empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg><h3>Belum ada transaksi</h3><p>Pembayaran belum dibuka, jadi belum ada pesanan yang bisa dipantau.</p><a class="btn" href="#/katalog">Lihat katalog</a></div></div>`;
 
-// halaman Akun: Daftar dan Masuk. Belum tersambung ke server, jadi tidak ada data yang dikirim atau disimpan.
+// halaman Akun: Daftar dan Masuk lewat Supabase Auth. Domain harus sama dengan yang di SQL.
+const MEMBER_DOMAIN = 'member.domainkamu.com';
 function account() {
   const field = (id, label, type, attrs = '') => `<label for="${id}">${label}</label><input id="${id}" name="${id}" type="${type}" required ${attrs}>`;
   view.innerHTML = `<div class="account"><h1 class="title">Akun</h1>
@@ -359,9 +360,34 @@ function account() {
   }));
   const p1 = $('#reg-pass'), p2 = $('#reg-pass2');
   p1.oninput = p2.oninput = () => p2.setCustomValidity(p2.value && p2.value !== p1.value ? 'Password tidak sama' : '');
-  view.querySelectorAll('.auth').forEach(f => f.onsubmit = e => {
+  view.querySelectorAll('.auth').forEach(f => f.onsubmit = async e => {
     e.preventDefault();
-    f.querySelector('.auth-note').textContent = f.id === 'reg' ? 'Pendaftaran belum aktif. Akun belum dibuat.' : 'Login belum aktif. Anda belum masuk.';
+    const note = f.querySelector('.auth-note'), btn = f.querySelector('button.btn');
+    const isReg = f.id === 'reg';
+    const user = $(isReg ? '#reg-user' : '#log-user').value.trim().toLowerCase();
+    const password = $(isReg ? '#reg-pass' : '#log-pass').value;
+    const email = `${user}@${MEMBER_DOMAIN}`;
+    if (!db) return note.textContent = 'Supabase belum dikonfigurasi.';
+    btn.disabled = true;
+    note.textContent = 'Memproses...';
+    try {
+      const { data, error } = isReg
+        ? await db.auth.signUp({ email, password, options: { data: { whatsapp: $('#reg-wa').value.trim() } } })
+        : await db.auth.signInWithPassword({ email, password });
+      if (error) {
+        console.error(error);
+        note.textContent = isReg ? 'Pendaftaran gagal. Coba username lain.' : 'Username atau password salah.';
+      } else if (!data.session) {
+        note.textContent = 'Akun dibuat, tetapi belum bisa masuk. Matikan Confirm email di Supabase.';
+      } else {
+        f.reset();
+        note.textContent = isReg ? 'Pendaftaran berhasil. Anda sudah masuk.' : 'Login berhasil.';
+      }
+    } catch {
+      note.textContent = 'Koneksi bermasalah. Coba lagi.';
+    } finally {
+      btn.disabled = false;
+    }
   });
 }
 
