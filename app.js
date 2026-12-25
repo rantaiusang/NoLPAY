@@ -350,7 +350,7 @@ async function detail({ games }, slug, stale) {
     view.querySelectorAll('[data-p]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
     const p = chosen = list.find(x => x.package_id === b.dataset.p);
     $('#check').innerHTML = '';
-    $('#sum').innerHTML = `<span class="sum-name">${shown(p)}</span>: ${rp(p.selling_price)} (belum termasuk biaya pembayaran)`;
+    $('#sum').innerHTML = `<span class="sum-name">${shown(p)}</span>: ${rp(p.selling_price)}`;
     // gambar mengikuti varian bila supplier memberi gambar untuk nominal ini
     $('#pic').innerHTML = media([p.image_url, ...gameImages(g)], g.cat, g.name);
   });
