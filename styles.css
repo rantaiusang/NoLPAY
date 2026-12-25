@@ -488,3 +488,5 @@ body:not(.is-admin) .pack-group .pack.on{transform:translateY(-6px) scale(1.03);
 @media(prefers-reduced-motion:reduce){.pack-group,.pack-flag{animation:none}}
 /* Profil di footer: tulisan Akun dan Admin hitam, senada dengan judul */
 footer .foot nav[aria-label="Profil"] a{color:var(--navy)}
+/* Nama yang dipilih di ringkasan bawah: menyala */
+.total #sum .sum-name{display:inline-block;margin-right:2px;padding:3px 12px;border-radius:99px;background:linear-gradient(90deg,#22e6d0,#7b6cff,#ffd36b,#22e6d0) 0 0/200% 100%;color:#071a22;font-weight:800;box-shadow:0 0 0 2px #fff,0 0 14px #22e6d0cc;animation:glow-run 4s linear infinite}
