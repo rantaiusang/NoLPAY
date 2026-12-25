@@ -244,6 +244,8 @@ body:not(.is-admin) .grid.products>.product{border:1.5px solid var(--primary);an
 .lvl.silver{background:#e3e8ee;color:#3b4754}
 .lvl.gold{background:#ffe59a;color:#6a4b00}
 .lvl.platinum{background:#d9d6ff;color:#2f2780}
+.lvl.pioneer{background:var(--soft);color:var(--ink)}
+.pi-box .lvl{margin:0 0 16px}
 .profile-link{display:block;margin-top:16px;text-align:center;color:var(--ink);font-weight:700}
 
 /* Akordeon pusat bantuan */
