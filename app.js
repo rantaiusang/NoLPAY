@@ -285,26 +285,30 @@ async function variants(gameId) {
   } catch { return null; }
 }
 
+// data tujuan dan varian nominal per game: diambil sekali lalu disimpan, kunjungan berikutnya langsung tampil
+const metaCache = new Map();
+function productMeta(g) {
+  if (!metaCache.has(g.id)) {
+    const p = Promise.all([
+      db.from('np_game_fields').select('field_key,label,placeholder,field_type,is_required').eq('game_id', g.id).order('sort_order'),
+      variants(g.id)
+    ]).then(([{ data, error }, v]) => { if (error) throw error; return { fields: data, v }; });
+    metaCache.set(g.id, p);
+    p.catch(() => metaCache.delete(g.id));
+  }
+  return metaCache.get(g.id);
+}
+
 async function detail({ games }, slug, stale) {
   const g = games.find(x => x.slug === slug);
   if (!g) return view.innerHTML = empty('Produk tidak ditemukan. <a href="#/katalog">Kembali ke katalog</a>');
-  const [{ data: fields, error }, v] = await Promise.all([
-    db.from('np_game_fields').select('field_key,label,placeholder,field_type,is_required').eq('game_id', g.id).order('sort_order'), variants(g.id)]);
-  if (error) throw error;
-  if (stale()) return;
   // semua produk: beri titik ribuan pada nominal (100000 -> 100.000)
   const label = n => packName(String(n).replace(/\d{4,}/g, d => d.replace(/\B(?=(\d{3})+$)/g, '.')));
   const list = [...g.packs].sort((a, b) => a.selling_price - b.selling_price);
-  const groups = v ? v.names.map(n => [n.name, list.filter(p => v.of.get(p.package_id) === n.id)]).filter(x => x[1].length) : [];
-  const rest = list.filter(p => !groups.some(x => x[1].includes(p)));
-  if (rest.length) groups.push([groups.length ? 'Lainnya' : '', rest]);
-  // grup VIP/SVIP di paling atas, diurut angka; grup lain tetap urutan katalog
-  const isVip = s => /(?<![A-Za-z])S?VIP(?![A-Za-z])/i.test(s);
-  groups.sort((a, b) => isVip(b[0]) - isVip(a[0]) || (isVip(a[0]) ? a[0].localeCompare(b[0], 'id', { numeric: true }) : 0));
-  // penanda khusus pada nama nominal (VIP, Promo, dll) tampil sebagai label menyala di pojok kotak
-  const MARK = /\b(vip|promo|best ?seller|populer|hot|hemat|baru)\b/i;
   // tampilan: VIP diganti SVIP (grup). Paket VIP tampil sebagai jumlah diamond, levelnya jadi penanda.
   const svip = s => String(s ?? '').replace(/(?<![A-Za-z])VIP(?![A-Za-z])/gi, 'SVIP');
+  // penanda khusus pada nama nominal (VIP, Promo, dll)
+  const MARK = /\b(vip|promo|best ?seller|populer|hot|hemat|baru)\b/i;
   // nominal VIP/SVIP: yang tampil hanya jumlah diamond. Angka diambil dari nama (kata VIP dan levelnya dibuang),
   // jadi format "- 100000", "100,000", "(100000)" sama-sama terbaca. Produk baru tidak perlu ubah kode.
   const vipOf = name => {
@@ -327,6 +331,18 @@ async function detail({ games }, slug, stale) {
     const flag = vip ? (vip.level ? `SVIP ${vip.level}` : 'SVIP') : mark?.[1];
     return `<button class="card pack" aria-pressed="false" data-p="${esc(p.package_id)}"><span>${shown(p)}</span><b>${rp(p.selling_price)}</b>${flag ? `<em class="pack-flag">${esc(flag)}</em>` : ''}</button>`;
   };
+  // grup nominal dari varian; grup VIP/SVIP di paling atas (diurut angka), grup lain tetap urutan katalog
+  const groupsOf = v => {
+    const groups = v ? v.names.map(n => [n.name, list.filter(p => v.of.get(p.package_id) === n.id)]).filter(x => x[1].length) : [];
+    const rest = list.filter(p => !groups.some(x => x[1].includes(p)));
+    if (rest.length) groups.push([groups.length ? 'Lainnya' : '', rest]);
+    const isVip = s => /(?<![A-Za-z])S?VIP(?![A-Za-z])/i.test(s);
+    groups.sort((a, b) => isVip(b[0]) - isVip(a[0]) || (isVip(a[0]) ? a[0].localeCompare(b[0], 'id', { numeric: true }) : 0));
+    return groups;
+  };
+  const groupsHtml = groups => groups.map(([name, packs], gi) => `<section class="pack-group${name ? ' named' : ''}" style="--i:${gi}"${name ? ` aria-label="${esc(svip(name))}"` : ''}><div class="grid packs">${packs.map(tile).join('')}</div>${name ? `<span class="variant-tag">${esc(svip(name))}</span>` : ''}</section>`).join('');
+
+  // halaman tampil langsung; nominal dan data tujuan menyusul saat datanya datang
   view.innerHTML = `<nav class="crumbs" aria-label="Jejak"><a href="#/katalog">Katalog</a>${g.cat ? `<span>/</span><a href="${catHref(g.cat)}">${esc(g.cat.name)}</a>` : ''}<span>/</span><span>${esc(g.name)}</span></nav>
     <div class="detail">
       <aside class="card summary"><div id="pic">${media(gameImages(g), g.cat, g.name)}</div>
@@ -334,26 +350,43 @@ async function detail({ games }, slug, stale) {
         <div class="tags">${g.cat ? `<small class="tag">${esc(g.cat.name)}</small>` : ''}<span class="stock">Tersedia</span></div></div>
         <div class="glowbox"><h3 class="desc-title">Top up ${esc(g.name)}, tanpa ribet</h3><p class="desc">${esc(g.description || 'Pilih nominal yang pas, isi data tujuan, lalu cek lagi pesananmu sebelum lanjut.')}</p><ul class="points"><li>Harga terlihat jelas di tiap nominal</li><li>Pilih nominal sesuai kebutuhan</li><li>Ringkasan bisa dicek dulu</li></ul></div></aside>
       <div>
-        <h2>Pilih nominal</h2><div class="pack-panel">${groups.map(([name, packs], gi) => `<section class="pack-group${name ? ' named' : ''}" style="--i:${gi}"${name ? ` aria-label="${esc(svip(name))}"` : ''}><div class="grid packs">${packs.map(tile).join('')}</div>${name ? `<span class="variant-tag">${esc(svip(name))}</span>` : ''}</section>`).join('')}</div>
-        <h2>Data tujuan</h2>${fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" data-field type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.')}
+        <h2>Pilih nominal</h2><div class="pack-panel" id="packs">${skeleton(4)}</div>
+        <h2>Data tujuan</h2><div id="fields">${skeleton(2)}</div>
         <div class="card total"><p id="sum">Belum ada nominal dipilih.</p><button class="btn" id="review">Cek ringkasan</button></div><div id="check" role="status"></div>
       </div></div>`;
-  let chosen;
+
+  let chosen = null, ready = false;
   const inputs = () => [...view.querySelectorAll('[data-field]')];
   $('#review').onclick = () => {
+    if (!ready) return $('#check').innerHTML = empty('Data tujuan masih dimuat, tunggu sebentar.');
     const bad = inputs().find(i => !i.checkValidity() || (i.required && !i.value.trim()));
     if (bad) { bad.focus(); return $('#check').innerHTML = empty('Lengkapi data tujuan dulu.'); }
     if (!chosen) return $('#check').innerHTML = empty('Pilih nominal dulu.');
     $('#check').innerHTML = `<div class="card"><h3>${esc(g.name)}</h3><p>${inputs().map(i => `${esc(i.labels[0].textContent)}: ${esc(i.value)}`).join('<br>')}</p><p class="price">${shown(chosen)}, ${rp(chosen.selling_price)}</p><p>Pembayaran belum aktif. Belum ada pesanan yang dibuat.</p></div>`;
   };
-  view.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
-    view.querySelectorAll('[data-p]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+
+  let meta;
+  try { meta = await productMeta(g); }
+  catch (err) {
+    console.error(err);
+    if (stale()) return;
+    $('#packs').innerHTML = empty('Nominal belum bisa dimuat. <button class="btn" data-retry>Coba lagi</button>');
+    return $('#fields').innerHTML = '';
+  }
+  if (stale()) return;
+
+  $('#packs').innerHTML = groupsHtml(groupsOf(meta.v));
+  $('#packs').onclick = e => {
+    const b = e.target.closest('[data-p]'); if (!b) return;
+    $('#packs').querySelectorAll('[data-p]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
     const p = chosen = list.find(x => x.package_id === b.dataset.p);
     $('#check').innerHTML = '';
     $('#sum').innerHTML = `<span class="sum-name">${shown(p)}</span>: ${rp(p.selling_price)}`;
     // gambar mengikuti varian bila supplier memberi gambar untuk nominal ini
     $('#pic').innerHTML = media([p.image_url, ...gameImages(g)], g.cat, g.name);
-  });
+  };
+  $('#fields').innerHTML = meta.fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" data-field type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.');
+  ready = true;
 }
 
 // pencarian dari beranda atau navbar diteruskan ke katalog
