@@ -1,3 +1,7 @@
 # np-admin memakai sesi admin sendiri (cookie), bukan JWT pelanggan
 [functions.np-admin]
 verify_jwt = false
+
+# login Pi: pengunjung belum punya sesi, token Pi diperiksa di dalam fungsi
+[functions.np-pi-auth]
+verify_jwt = false
