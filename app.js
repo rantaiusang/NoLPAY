@@ -4,7 +4,7 @@ const db = cfg.url && cfg.anonKey && window.supabase ? supabase.createClient(cfg
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const rp = n => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
 // nama nominal apa adanya dari katalog, hanya kata "Diamond(s)" yang dimiringkan
-const packName = n => esc(n).replace(/diamonds?/gi, '<i>$&</i>');
+const packName = n => esc(n);
 // ringkasan nominal di kartu: jumlah yang didapat beserta harganya, termurah dulu
 const empty = t => `<div class="empty">${t}</div>`;
 const retry = t => empty(`<h3>${t}</h3><p>Daftar ini terisi otomatis setelah produk dipublikasikan.</p><button class="btn" data-retry>Coba lagi</button>`);
@@ -303,11 +303,17 @@ async function detail({ games }, slug, stale) {
   groups.sort((a, b) => isVip(b[0]) - isVip(a[0]) || (isVip(a[0]) ? a[0].localeCompare(b[0], 'id', { numeric: true }) : 0));
   // penanda khusus pada nama nominal (VIP, Promo, dll) tampil sebagai label menyala di pojok kotak
   const MARK = /\b(vip|promo|best ?seller|populer|hot|hemat|baru)\b/i;
-  // tampilan: VIP diganti SVIP (nama nominal dan grup); angka dan teks lain tidak diubah
+  // tampilan: VIP diganti SVIP (grup). Paket VIP tampil sebagai jumlah diamond, levelnya jadi penanda.
   const svip = s => String(s ?? '').replace(/(?<![A-Za-z])VIP(?![A-Za-z])/gi, 'SVIP');
+  const vipOf = name => String(name ?? '').match(/(?<![A-Za-z])S?VIP\s*(\d+)?/i);
+  const shown = p => {
+    const name = String(p.package_name ?? ''), vip = vipOf(name), amt = name.match(/-\s*([\d.,]+)\s*$/);
+    return vip && amt ? esc(`${amt[1].replace(/\D/g, '').replace(/\B(?=(\d{3})+$)/g, '.')} Diamonds`) : label(name);
+  };
   const tile = p => {
-    const mark = String(p.package_name ?? '').match(MARK);
-    return `<button class="card pack" aria-pressed="false" data-p="${esc(p.package_id)}"><span>${label(svip(p.package_name))}</span><b>${rp(p.selling_price)}</b>${mark ? `<em class="pack-flag">${esc(svip(mark[1]))}</em>` : ''}</button>`;
+    const name = String(p.package_name ?? ''), vip = vipOf(name), mark = name.match(MARK);
+    const flag = vip ? `SVIP${vip[1] ? ' ' + vip[1] : ''}` : mark?.[1];
+    return `<button class="card pack" aria-pressed="false" data-p="${esc(p.package_id)}"><span>${shown(p)}</span><b>${rp(p.selling_price)}</b>${flag ? `<em class="pack-flag">${esc(flag)}</em>` : ''}</button>`;
   };
   view.innerHTML = `<nav class="crumbs" aria-label="Jejak"><a href="#/katalog">Katalog</a>${g.cat ? `<span>/</span><a href="${catHref(g.cat)}">${esc(g.cat.name)}</a>` : ''}<span>/</span><span>${esc(g.name)}</span></nav>
     <div class="detail">
@@ -326,13 +332,13 @@ async function detail({ games }, slug, stale) {
     const bad = inputs().find(i => !i.checkValidity() || (i.required && !i.value.trim()));
     if (bad) { bad.focus(); return $('#check').innerHTML = empty('Lengkapi data tujuan dulu.'); }
     if (!chosen) return $('#check').innerHTML = empty('Pilih nominal dulu.');
-    $('#check').innerHTML = `<div class="card"><h3>${esc(g.name)}</h3><p>${inputs().map(i => `${esc(i.labels[0].textContent)}: ${esc(i.value)}`).join('<br>')}</p><p class="price">${label(chosen.package_name)}, ${rp(chosen.selling_price)}</p><p>Pembayaran belum aktif. Belum ada pesanan yang dibuat.</p></div>`;
+    $('#check').innerHTML = `<div class="card"><h3>${esc(g.name)}</h3><p>${inputs().map(i => `${esc(i.labels[0].textContent)}: ${esc(i.value)}`).join('<br>')}</p><p class="price">${shown(chosen)}, ${rp(chosen.selling_price)}</p><p>Pembayaran belum aktif. Belum ada pesanan yang dibuat.</p></div>`;
   };
   view.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
     view.querySelectorAll('[data-p]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
     const p = chosen = list.find(x => x.package_id === b.dataset.p);
     $('#check').innerHTML = '';
-    $('#sum').innerHTML = `${label(p.package_name)}: ${rp(p.selling_price)} (belum termasuk biaya pembayaran)`;
+    $('#sum').innerHTML = `<span class="sum-name">${shown(p)}</span>: ${rp(p.selling_price)} (belum termasuk biaya pembayaran)`;
     // gambar mengikuti varian bila supplier memberi gambar untuk nominal ini
     $('#pic').innerHTML = media([p.image_url, ...gameImages(g)], g.cat, g.name);
   });
