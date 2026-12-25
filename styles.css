@@ -469,3 +469,20 @@ footer .foot nav[aria-label="Profil"] a:active{
 .account,body.is-admin{--text:#000;--muted:#000;--navy:#000;--ink:#000;color:#000}
 .account .lvl,body.is-admin :is(.bd,.mode){color:#000}
 body.is-admin .stat.c{--tone:#08746b}
+
+/* Pilih nominal: kotak luar berisi kotak per varian, tag varian menyala di tepi bawah */
+.pack-panel{display:grid;gap:26px;padding:14px;border-radius:26px;border:1px solid #dde3e7;background:linear-gradient(180deg,#fff 0%,#fff 60%,#f1f3f5 100%);box-shadow:inset 0 2px 0 #fff,inset 0 -4px 8px #071a220f,0 4px 0 #d3dade,0 12px 22px #071a2233}
+.pack-group{position:relative;padding:12px;border-radius:20px;border:1.5px solid #21c6b766;background:var(--surface);box-shadow:0 0 0 3px #21c6b714,0 0 16px #21c6b73d;animation:pop-in .5s cubic-bezier(.2,.9,.3,1.25) both;animation-delay:calc(var(--i,0) * 90ms)}
+.pack-group.named{padding:14px 12px 24px}
+.pack-group .grid{gap:10px}
+body:not(.is-admin) .pack-group .pack{position:relative;min-height:84px;color:var(--text);border:1px solid #dde3e7;background:linear-gradient(180deg,#fff 0%,#fff 62%,#f4f7f9 100%);box-shadow:inset 0 2px 0 #fff,0 4px 0 #cfd8dd,0 10px 16px #071a2224;transition:transform .2s cubic-bezier(.2,.9,.3,1.3),box-shadow .2s,border-color .2s,background-color .2s}
+body:not(.is-admin) .pack-group .pack span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.3;font-size:.9rem;font-weight:700;color:var(--navy)}
+.pack-group .pack b{font-variant-numeric:tabular-nums;font-size:.98rem}
+@media(hover:hover){body:not(.is-admin) .pack-group .pack:hover{transform:translateY(-4px);border-color:var(--primary);box-shadow:inset 0 2px 0 #fff,0 8px 0 #cfd8dd,0 16px 24px #071a2229,0 0 18px #21c6b766}}
+body:not(.is-admin) .pack-group .pack:active{transform:translateY(2px);box-shadow:inset 0 2px 0 #fff,0 1px 0 #cfd8dd,0 3px 6px #071a2229}
+body:not(.is-admin) .pack-group .pack.on{transform:translateY(-6px) scale(1.03);border-color:var(--primary);background:linear-gradient(180deg,#fff,var(--soft));box-shadow:0 0 0 2px var(--primary),0 0 24px #21c6b7b3,0 12px 18px #071a221f}
+.pack-flag{position:absolute;top:-9px;right:-6px;padding:2px 9px;border-radius:99px;background:linear-gradient(90deg,#ffe08a,#ffb347);color:#3b2400;font-style:normal;font-size:.6rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;box-shadow:0 0 0 2px #fff,0 0 12px #ffc65ccc;animation:flag-pop 1.6s ease-in-out infinite}
+.variant-tag{position:absolute;left:50%;bottom:-12px;transform:translateX(-50%);padding:4px 16px;border-radius:99px;background:linear-gradient(90deg,#22e6d0,#7b6cff,#ffd36b,#22e6d0) 0 0/200% 100%;color:#071a22;font-size:.72rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;box-shadow:0 0 0 2px #fff,0 0 14px #22e6d0cc;animation:glow-run 4s linear infinite}
+@keyframes pop-in{from{opacity:0;transform:translateY(12px) scale(.96)}}
+@keyframes flag-pop{50%{transform:translateY(-3px) scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.pack-group,.pack-flag{animation:none}}
