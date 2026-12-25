@@ -210,7 +210,7 @@ function runSlider() {
 
 // placeholder pencarian diketik seperti orang mengetik; berhenti saat kolom dipakai
 function typing(input) {
-  const text = 'Cari produk favoritmu...';
+  const text = 'Cari produk favoritmu';
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   let i = 0, step = 1;
   const tick = () => {
