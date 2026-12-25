@@ -305,16 +305,26 @@ async function detail({ games }, slug, stale) {
   const MARK = /\b(vip|promo|best ?seller|populer|hot|hemat|baru)\b/i;
   // tampilan: VIP diganti SVIP (grup). Paket VIP tampil sebagai jumlah diamond, levelnya jadi penanda.
   const svip = s => String(s ?? '').replace(/(?<![A-Za-z])VIP(?![A-Za-z])/gi, 'SVIP');
-  const vipOf = name => String(name ?? '').match(/(?<![A-Za-z])S?VIP\s*(\d+)?/i);
+  // nominal VIP/SVIP: yang tampil hanya jumlah diamond. Angka diambil dari nama (kata VIP dan levelnya dibuang),
+  // jadi format "- 100000", "100,000", "(100000)" sama-sama terbaca. Produk baru tidak perlu ubah kode.
+  const vipOf = name => {
+    const lv = String(name ?? '').match(/(?<![A-Za-z])S?VIP\s*(\d+)?/i);
+    if (!lv) return null;
+    let level = lv[1] || null, amount = null;
+    if (level && level.length >= 4) { amount = level; level = null; }
+    const rest = String(name).replace(/(?<![A-Za-z])S?VIP\s*(\d+)?/i, ' ');
+    const digits = amount ?? rest.match(/\d[\d.,]*\d|\d/)?.[0];
+    return { level, amount: digits ? digits.replace(/\D/g, '').replace(/\B(?=(\d{3})+$)/g, '.') : null };
+  };
   const shown = p => {
     // kata "Package" tidak ditampilkan; nominal VIP tampil sebagai jumlah diamond
     const name = String(p.package_name ?? '').replace(/\bpackages?\b/gi, '').replace(/\s{2,}/g, ' ').trim();
-    const vip = vipOf(name), amt = name.match(/-\s*([\d.,]+)\s*$/);
-    return vip && amt ? esc(`${amt[1].replace(/\D/g, '').replace(/\B(?=(\d{3})+$)/g, '.')} Diamonds`) : label(name);
+    const vip = vipOf(name);
+    return vip?.amount ? esc(`${vip.amount} Diamonds`) : label(svip(name));
   };
   const tile = p => {
     const name = String(p.package_name ?? ''), vip = vipOf(name), mark = name.match(MARK);
-    const flag = vip ? `SVIP${vip[1] ? ' ' + vip[1] : ''}` : mark?.[1];
+    const flag = vip ? (vip.level ? `SVIP ${vip.level}` : 'SVIP') : mark?.[1];
     return `<button class="card pack" aria-pressed="false" data-p="${esc(p.package_id)}"><span>${shown(p)}</span><b>${rp(p.selling_price)}</b>${flag ? `<em class="pack-flag">${esc(flag)}</em>` : ''}</button>`;
   };
   view.innerHTML = `<nav class="crumbs" aria-label="Jejak"><a href="#/katalog">Katalog</a>${g.cat ? `<span>/</span><a href="${catHref(g.cat)}">${esc(g.cat.name)}</a>` : ''}<span>/</span><span>${esc(g.name)}</span></nav>
