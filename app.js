@@ -307,7 +307,9 @@ async function detail({ games }, slug, stale) {
   const svip = s => String(s ?? '').replace(/(?<![A-Za-z])VIP(?![A-Za-z])/gi, 'SVIP');
   const vipOf = name => String(name ?? '').match(/(?<![A-Za-z])S?VIP\s*(\d+)?/i);
   const shown = p => {
-    const name = String(p.package_name ?? ''), vip = vipOf(name), amt = name.match(/-\s*([\d.,]+)\s*$/);
+    // kata "Package" tidak ditampilkan; nominal VIP tampil sebagai jumlah diamond
+    const name = String(p.package_name ?? '').replace(/\bpackages?\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+    const vip = vipOf(name), amt = name.match(/-\s*([\d.,]+)\s*$/);
     return vip && amt ? esc(`${amt[1].replace(/\D/g, '').replace(/\B(?=(\d{3})+$)/g, '.')} Diamonds`) : label(name);
   };
   const tile = p => {
