@@ -101,17 +101,59 @@ function cards(games) {
 }
 
 
-// Pencarian pintar: awalan nama dulu, lalu awalan kata, lalu nama yang mengandung huruf itu.
-// Nama nominal baru ikut dicari mulai 2 huruf, supaya 1 huruf tidak cocok dengan hampir semua produk.
+// Pencarian pintar: paham singkatan (ml, ff), salah ketik, tanpa spasi, dan urutan kata bebas.
+// Tambah sebutan lain di sini: [pola nama produk, 'sebutan1 sebutan2']
+const ALIASES = [
+  [/mobile ?legends?/, 'ml mlbb mobel'], [/free ?fire/, 'ff epep'], [/pubg/, 'pubgm uc'],
+  [/genshin/, 'gi'], [/call of duty/, 'cod codm'], [/honor of kings/, 'hok'],
+  [/valorant/, 'valo vp'], [/roblox/, 'robux'], [/higgs|domino/, 'chip domino'],
+  [/telkomsel/, 'tsel simpati'], [/indosat/, 'im3 isat']
+];
+// kata yang tidak membantu pencarian
+const SKIP = new Set(['top', 'up', 'topup', 'beli', 'isi', 'voucher', 'game']);
+const words = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+// jumlah salah ketik: huruf salah, kurang, lebih, atau tertukar
+function typos(a, b) {
+  const d = [Array.from({ length: b.length + 1 }, (_, j) => j)];
+  for (let i = 1; i <= a.length; i++) {
+    d[i] = [i];
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+const near = (t, list) => {
+  if (t.length < 4 || /\d/.test(t)) return false;
+  const max = t.length < 8 ? 1 : 2;
+  return list.some(w => w[0] === t[0] && (typos(t, w) <= max || typos(t, w.slice(0, t.length)) <= max));
+};
+
 function find(games, text) {
-  const q = text.trim().toLowerCase();
-  if (!q) return [...games];
+  const all = words(text);
+  if (!all.length) return [...games];
+  const useful = all.filter(t => !SKIP.has(t)), q = useful.length ? useful : all, joined = q.join('');
   const score = g => {
-    const name = g.name.toLowerCase();
-    if (name.startsWith(q)) return 0;
-    if (name.split(/[^\p{L}\p{N}]+/u).some(w => w.startsWith(q))) return 1;
-    if (`${name} ${g.publisher ?? ''}`.toLowerCase().includes(q)) return 2;
-    return q.length > 1 && g.packs.some(p => p.package_name.toLowerCase().includes(q)) ? 3 : 9;
+    const name = words(g.name), flat = name.join('');
+    if (flat.startsWith(joined)) return 0;
+    const info = [...name, ...words(g.publisher), ...words(g.cat?.name)];
+    const alias = ALIASES.filter(([re]) => re.test(name.join(' '))).flatMap(([, a]) => a.split(' '));
+    if (name.length > 1) alias.push(name.map(w => w[0]).join(''));
+    if (alias.includes(joined)) return 1;
+    if (flat.includes(joined) && joined.length > 2) return 2;
+    let packs;
+    const one = t => {
+      if (name.some(w => w.startsWith(t)) || alias.includes(t)) return 1;
+      if (info.some(w => w.startsWith(t)) || (t.length > 2 && flat.includes(t))) return 2;
+      packs ??= g.packs.flatMap(p => words(p.package_name));
+      if (t.length > 1 && packs.some(w => w.startsWith(t))) return 3;
+      return near(t, info) ? 4 : near(t, packs) ? 5 : 9;
+    };
+    const s = Math.max(...q.map(one));
+    // salah ketik pada nama yang ditulis tanpa spasi, misalnya "mobilelegnd"
+    return s < 9 ? s : near(joined, [flat]) ? 4 : 9;
   };
   return games.map(g => [score(g), g]).filter(x => x[0] < 9)
     .sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name, 'id')).map(x => x[1]);
