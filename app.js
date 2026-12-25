@@ -337,11 +337,38 @@ function search(e) {
 // halaman Transaksi: tamu cek pesanan pakai kode + WhatsApp; member juga melihat riwayatnya
 const STATUS = { pending: 'Menunggu pembayaran', paid: 'Pembayaran diterima', processing: 'Diproses', success: 'Berhasil', failed: 'Gagal', refunded: 'Dana dikembalikan' };
 const orderCard = o => `<div class="card"><h3>${esc(o.game_name || 'Produk')}</h3>
-  <p>${packName(o.package_name || '-')}</p>
+  <p>${packName(String(o.package_name || '-').replace(/\d{4,}/g, d => d.replace(/\B(?=(\d{3})+$)/g, '.')))}</p>
   <p>${Object.entries(o.target || {}).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join('<br>')}</p>
   <p class="price">${rp(o.amount)}</p>
   <p><b>${STATUS[o.status] || esc(o.status)}</b></p>
-  <small>#${esc(o.order_code)} · ${new Date(o.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</small></div>`;
+  <small>#${esc(o.order_code)} · ${new Date(o.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</small>
+  <button type="button" class="btn inv-open" data-inv="${esc(o.order_code)}">Lihat invoice</button></div>`;
+
+// invoice pop up dengan cap samar NOL PAY agar tetap terbaca saat di-screenshot
+const orderDate = o => new Date(o.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+function showInvoice(o) {
+  const row = (label, value) => `<div class="inv-row"><span>${label}</span><b>${value}</b></div>`;
+  const pop = document.createElement('dialog');
+  pop.className = 'inv-pop';
+  pop.setAttribute('aria-label', 'Invoice');
+  pop.innerHTML = `<button type="button" class="inv-x" aria-label="Tutup">✕</button>
+    <div class="inv">
+      <div class="inv-mark" aria-hidden="true">${'<span><img src="brand/mark.svg" alt="">NOL PAY</span>'.repeat(18)}</div>
+      <div class="inv-head"><img src="brand/logo.svg" alt="NOL PAY"><p>INVOICE</p><b>#${esc(o.order_code)}</b></div>
+      <div class="inv-status ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</div>
+      ${row('Tanggal', orderDate(o))}
+      ${row('Produk', esc(o.game_name || 'Produk'))}
+      ${row('Nominal', packName(String(o.package_name || '-').replace(/\d{4,}/g, d => d.replace(/\B(?=(\d{3})+$)/g, '.'))))}
+      ${Object.entries(o.target || {}).map(([k, v]) => row(esc(k), esc(v))).join('')}
+      <div class="inv-total"><span>Total</span><b>${rp(o.amount)}</b></div>
+      <p class="inv-foot">Terima kasih sudah menggunakan NOL PAY</p>
+    </div>`;
+  pop.querySelector('.inv-x').onclick = () => pop.close();
+  pop.onclick = e => { if (e.target === pop) pop.close(); };
+  pop.onclose = () => setTimeout(() => pop.remove(), 250);
+  view.append(pop);
+  pop.showModal();
+}
 
 async function transactions(stale) {
   view.innerHTML = `<div class="narrow-page"><h1 class="title">Transaksi</h1>
@@ -351,6 +378,11 @@ async function transactions(stale) {
       <button class="btn">Cek pesanan</button><p class="auth-note" role="status"></p></form>
     <div id="trx-result"></div><div id="trx-history"></div></div>`;
   const form = $('#track'), result = $('#trx-result'), history = $('#trx-history');
+  const orders = new Map(), keep = list => { list.forEach(o => orders.set(o.order_code, o)); return list.map(orderCard).join(''); };
+  view.querySelector('.narrow-page').onclick = e => {
+    const b = e.target.closest('[data-inv]');
+    if (b) showInvoice(orders.get(b.dataset.inv));
+  };
   form.onsubmit = async e => {
     e.preventDefault();
     const note = form.querySelector('.auth-note'), btn = form.querySelector('button');
@@ -360,7 +392,8 @@ async function transactions(stale) {
       const { data, error } = await db.rpc('np_track_order', { p_code: $('#trx-code').value, p_wa: $('#trx-wa').value });
       if (error) throw error;
       note.textContent = data.length ? '' : 'Pesanan tidak ditemukan. Periksa kode dan nomor WhatsApp.';
-      result.innerHTML = data.map(orderCard).join('');
+      result.innerHTML = keep(data);
+      if (data.length && !stale()) showInvoice(data[0]);
     } catch (err) {
       console.error(err);
       note.textContent = 'Data belum bisa dimuat. Coba lagi.';
@@ -377,7 +410,7 @@ async function transactions(stale) {
       .eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(50);
     if (stale()) return;
     if (error) throw error;
-    history.innerHTML = `<h2>Riwayat saya</h2>${data.length ? data.map(orderCard).join('') : empty('Belum ada transaksi.')}`;
+    history.innerHTML = `<h2>Riwayat saya</h2>${data.length ? keep(data) : empty('Belum ada transaksi.')}`;
   } catch (err) {
     console.error(err);
     if (!stale()) history.innerHTML = empty('Riwayat belum bisa dimuat.');
