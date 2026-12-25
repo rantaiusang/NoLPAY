@@ -292,8 +292,8 @@ async function detail({ games }, slug, stale) {
     db.from('np_game_fields').select('field_key,label,placeholder,field_type,is_required').eq('game_id', g.id).order('sort_order'), variants(g.id)]);
   if (error) throw error;
   if (stale()) return;
-  // Bigo, Apple, dan Amar: beri titik ribuan pada nominal (100000 -> 100.000)
-  const label = n => packName(/bigo|apple|itunes|\bamar\b/i.test(g.name) ? String(n).replace(/\d{4,}/g, d => d.replace(/\B(?=(\d{3})+$)/g, '.')) : n);
+  // semua produk: beri titik ribuan pada nominal (100000 -> 100.000)
+  const label = n => packName(String(n).replace(/\d{4,}/g, d => d.replace(/\B(?=(\d{3})+$)/g, '.')));
   const list = [...g.packs].sort((a, b) => a.selling_price - b.selling_price);
   const groups = v ? v.names.map(n => [n.name, list.filter(p => v.of.get(p.package_id) === n.id)]).filter(x => x[1].length) : [];
   const rest = list.filter(p => !groups.some(x => x[1].includes(p)));
