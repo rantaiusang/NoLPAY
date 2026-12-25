@@ -298,7 +298,12 @@ async function detail({ games }, slug, stale) {
   const groups = v ? v.names.map(n => [n.name, list.filter(p => v.of.get(p.package_id) === n.id)]).filter(x => x[1].length) : [];
   const rest = list.filter(p => !groups.some(x => x[1].includes(p)));
   if (rest.length) groups.push([groups.length ? 'Lainnya' : '', rest]);
-  const tile = p => `<button class="card pack" aria-pressed="false" data-p="${esc(p.package_id)}"><span>${label(p.package_name)}</span><b>${rp(p.selling_price)}</b></button>`;
+  // penanda khusus pada nama nominal (VIP, Promo, dll) tampil sebagai label menyala di pojok kotak
+  const MARK = /\b(vip|promo|best ?seller|populer|hot|hemat|baru)\b/i;
+  const tile = p => {
+    const mark = String(p.package_name ?? '').match(MARK);
+    return `<button class="card pack" aria-pressed="false" data-p="${esc(p.package_id)}"><span>${label(p.package_name)}</span><b>${rp(p.selling_price)}</b>${mark ? `<em class="pack-flag">${esc(mark[1])}</em>` : ''}</button>`;
+  };
   view.innerHTML = `<nav class="crumbs" aria-label="Jejak"><a href="#/katalog">Katalog</a>${g.cat ? `<span>/</span><a href="${catHref(g.cat)}">${esc(g.cat.name)}</a>` : ''}<span>/</span><span>${esc(g.name)}</span></nav>
     <div class="detail">
       <aside class="card summary"><div id="pic">${media(gameImages(g), g.cat, g.name)}</div>
@@ -306,7 +311,7 @@ async function detail({ games }, slug, stale) {
         <div class="tags">${g.cat ? `<small class="tag">${esc(g.cat.name)}</small>` : ''}<span class="stock">Tersedia</span></div></div>
         <div class="glowbox"><h3 class="desc-title">Top up ${esc(g.name)}, tanpa ribet</h3><p class="desc">${esc(g.description || 'Pilih nominal yang pas, isi data tujuan, lalu cek lagi pesananmu sebelum lanjut.')}</p><ul class="points"><li>Harga terlihat jelas di tiap nominal</li><li>Pilih nominal sesuai kebutuhan</li><li>Ringkasan bisa dicek dulu</li></ul></div></aside>
       <div>
-        <h2>Pilih nominal</h2>${groups.map(([name, packs]) => `${name ? `<h3 class="variant">${esc(name)}</h3>` : ''}<div class="grid packs">${packs.map(tile).join('')}</div>`).join('')}
+        <h2>Pilih nominal</h2><div class="pack-panel">${groups.map(([name, packs], gi) => `<section class="pack-group${name ? ' named' : ''}" style="--i:${gi}"${name ? ` aria-label="${esc(name)}"` : ''}><div class="grid packs">${packs.map(tile).join('')}</div>${name ? `<span class="variant-tag">${esc(name)}</span>` : ''}</section>`).join('')}</div>
         <h2>Data tujuan</h2>${fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" data-field type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.')}
         <div class="card total"><p id="sum">Belum ada nominal dipilih.</p><button class="btn" id="review">Cek ringkasan</button></div><div id="check" role="status"></div>
       </div></div>`;
