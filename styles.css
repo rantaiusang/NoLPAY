@@ -406,3 +406,29 @@ footer .foot nav[aria-label="Profil"] a:active{
 .narrow-page:has(#track) .empty{margin-top:18px}
 .narrow-page:has(#track) h2{margin-top:22px}
 .narrow-page:has(#track) .auth h2{margin-top:0}
+
+/* Pop up invoice */
+.inv-open{width:100%;margin-top:12px}
+.inv-pop{width:min(420px,calc(100vw - 24px));padding:12px;background:#fff;color:var(--text);transform:translateY(18px) scale(.96);transition-duration:.3s}
+.inv-pop[open]{transform:none}
+@starting-style{.inv-pop[open]{opacity:0;transform:translateY(18px) scale(.96)}}
+.inv-x{display:block;margin-left:auto;width:44px;height:44px;border-radius:50%;border:1px solid #dde3e7;background:#fff;color:var(--navy);font-size:1.1rem;font-weight:800;cursor:pointer;
+  box-shadow:0 3px 0 #d3dade,0 6px 12px #071a2229}
+.inv{position:relative;overflow:hidden;padding:8px 8px 4px}
+.inv>:not(.inv-mark){position:relative}
+/* cap samar berulang: ubah opacity bila ingin lebih jelas atau lebih samar */
+.inv-mark{position:absolute;inset:-20% -30%;display:grid;grid-template-columns:repeat(3,1fr);place-items:center;transform:rotate(-24deg);opacity:.11;pointer-events:none}
+.inv-mark span{display:flex;align-items:center;gap:6px;white-space:nowrap;font-weight:800;letter-spacing:.08em;color:var(--navy)}
+.inv-mark img{width:28px;height:28px}
+.inv-pop .inv>.inv-mark{z-index:1}
+.inv-head{text-align:center}.inv-head img{display:block;height:36px;margin:0 auto 8px}
+.inv-head p{font-size:.75rem;font-weight:700;letter-spacing:.3em}
+.inv-head b{font-size:1.15rem;color:var(--navy)}
+.inv-status{width:max-content;max-width:100%;margin:12px auto;padding:6px 18px;border-radius:99px;background:var(--soft);color:var(--ink);font-weight:800;font-size:.85rem}
+.inv-status.success{background:#e8f7ee;color:#0f6b3b}
+.inv-status.pending{background:#fff4d6;color:#7a5200}
+.inv-status.failed,.inv-status.refunded{background:#fdeaea;color:#9b1c1c}
+.inv-row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:.92rem}
+.inv-row span{color:var(--muted)}.inv-row b{text-align:right;min-width:0}
+.inv-total{display:flex;justify-content:space-between;align-items:center;padding:14px 0;font-weight:800;color:var(--navy);font-size:1.15rem}
+.inv-foot{text-align:center;font-size:.8rem}
