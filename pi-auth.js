@@ -76,6 +76,13 @@
         btn.className = 'btn'; btn.textContent = 'Keluar';
         btn.onclick = async () => { await db.auth.signOut(); note.textContent = ''; draw(); };
         box.replaceChildren(who, btn, note);
+        // lencana hanya untuk akun Pi (app_metadata diisi oleh server)
+        if (u.app_metadata?.pi_username) {
+          const badge = document.createElement('p');
+          badge.className = 'lvl pioneer';
+          badge.textContent = '★ Pioneer';
+          who.after(badge);
+        }
       } else {
         btn.className = 'btn pi-btn'; btn.textContent = 'Masuk dengan Pi Network';
         btn.onclick = () => run(btn, getToken);
