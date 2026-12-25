@@ -464,3 +464,8 @@ footer .foot nav[aria-label="Profil"] a:active{
 .pi-who{margin:0 0 12px;font-weight:700}
 .pi-note{margin-top:12px;font-weight:600}
 .pi-note:empty{display:none}
+
+/* Akun dan Admin: tulisan hitam */
+.account,body.is-admin{--text:#000;--muted:#000;--navy:#000;--ink:#000;color:#000}
+.account .lvl,body.is-admin :is(.bd,.mode){color:#000}
+body.is-admin .stat.c{--tone:#08746b}
