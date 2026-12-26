@@ -16,6 +16,8 @@ const MENU = [
   ['Produk Jualan', 'tag', [['work', 'Produk Jualan']]],
   ['Katalog', 'game', [['np_games', 'Game & Produk'], ['classify', 'Kategori & Gambar'], ['public', 'Lihat Katalog Publik']]],
   ['Harga', 'tag', [['np_price_rules', 'Aturan Harga'], ['analysis', 'Analisis Kompetitor'], ['notif', 'Notifikasi Harga']]],
+  ['Laporan', 'tag', [['purchases', 'Laporan Pembelian'], ['sales', 'Laporan Penjualan']]],
+  ['Produk Publik', 'game', [['pubprod', 'Produk Publik']]],
   ['Registrasi Host', 'user', [['hosts', 'Registrasi Host']]],
   ['Pengaturan', 'user', [['np_suppliers', 'Supplier'], ['melo', 'Koneksi Melo'], ['logs', 'Log Aktivitas'], ['account', 'Akun Admin']]]
 ];
@@ -482,6 +484,39 @@ async function workspace(box) {
   await refresh();
 }
 
+async function reportPage(box, kind, month = new Date().toLocaleDateString('sv-SE').slice(0, 7)) {
+  const stock = kind === 'pubprod';
+  const rows = await call(stock ? 'public_products' : 'report', stock ? {} : { month });
+  if (!box.isConnected) return;
+  const rp = v => v == null ? '-' : 'Rp' + Number(v).toLocaleString('id-ID');
+  const hasil = d => d == null ? 'Modal belum ada' : d > 0 ? `Untung ${rp(d)}` : d < 0 ? `Rugi ${rp(-d)}` : 'Impas';
+  const list = rows.map(r => ({ ...r, diff: r.cost == null ? null : Number(r.price) - Number(r.cost) }));
+  const sum = (a, f) => a.reduce((t, r) => t + Number(f(r)), 0);
+  const known = list.filter(r => r.cost != null);
+  const total = stock
+    ? `${list.length} produk, ${known.filter(r => r.diff > 0).length} untung, ${known.filter(r => r.diff < 0).length} rugi`
+    : kind === 'purchases'
+      ? `${list.length} transaksi, total pembelian ${rp(sum(known, r => r.cost))}`
+      : `${list.length} transaksi, total penjualan ${rp(sum(list, r => r.price))}, ${hasil(sum(known, r => r.diff))}`;
+  const head = stock ? ['Game', 'Nominal', 'Harga jual', 'Harga beli', 'Hasil']
+    : kind === 'purchases' ? ['Tanggal', 'Game', 'Nominal', 'Harga beli']
+    : ['Tanggal', 'Game', 'Nominal', 'Harga jual', 'Harga beli', 'Hasil'];
+  const cells = r => {
+    const name = [esc(r.game ?? '-'), esc(r.nominal ?? '-')];
+    const money = [rp(r.price), rp(r.cost), hasil(r.diff)];
+    if (stock) return [...name, ...money];
+    const date = new Date(r.created_at).toLocaleDateString('id-ID');
+    return kind === 'purchases' ? [date, ...name, rp(r.cost)] : [date, ...name, ...money];
+  };
+  box.innerHTML = `${stock ? '' : `<label>Bulan <input type="month" value="${month}"></label>`}
+    <p><strong>${total}</strong></p>
+    ${list.length > known.length ? `<p>${list.length - known.length} baris tanpa harga beli tidak ikut dihitung untung rugi.</p>` : ''}
+    <div style="overflow-x:auto"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${
+      list.map(r => `<tr>${cells(r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}">Belum ada data.</td></tr>`}</tbody></table></div>`;
+  const pick = box.querySelector('input[type=month]');
+  if (pick) pick.onchange = () => pick.value && run(() => reportPage(box, kind, pick.value));
+}
+
 async function hostsPage(box) {
   const { hosts, ofc } = await call('host_list');
   box.innerHTML = `<form class="auth">
@@ -518,6 +553,7 @@ async function draw() {
   const mine = tab, $ = s => box.querySelector(s);
   const related = TABS.find(t => t.some(([k]) => k === tab));
   try {
+    if (['purchases', 'sales', 'pubprod'].includes(tab)) return await reportPage(box, tab);
     if (tab === 'hosts') return await hostsPage(box);
     if (tab === 'analysis') {
       await analysisPage(box);
