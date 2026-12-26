@@ -252,8 +252,8 @@ function homeShell() {
   document.querySelector('#sapaan')?.remove();
   const waktu = new Date().toTimeString().slice(0, 5);
   $('#hero-search').insertAdjacentHTML('beforebegin', `<div id="sapaan" role="status" aria-label="${sapaan}" style="display:flex;align-items:flex-end;justify-content:center;gap:6px;margin:0 auto 16px;text-align:left">
-    <span style="position:relative;display:grid;white-space:nowrap;font-size:clamp(11px,3.4vw,15px);padding:10px 14px;border-radius:18px;background:#8de055;color:#111;font-weight:500;line-height:1.5">
-      <span aria-hidden="true" style="position:absolute;left:-7px;top:8px;width:14px;height:12px;background:#8de055;clip-path:polygon(0 0,100% 0,100% 100%)"></span><span aria-hidden="true" style="grid-area:1/1;visibility:hidden">${sapaan}</span><span aria-hidden="true" style="grid-area:1/1" data-isi></span></span>
+    <span style="position:relative;display:grid;white-space:nowrap;font-size:clamp(11px,3.4vw,15px);padding:10px 14px;border-radius:18px;background:#fff;color:#111;border:1px solid #e3e9ec;box-shadow:0 5px 0 #d5dee3,0 12px 24px rgba(7,26,34,.28);font-weight:500;line-height:1.5">
+      <span aria-hidden="true" style="position:absolute;left:-7px;top:8px;width:14px;height:12px;background:#fff;clip-path:polygon(0 0,100% 0,100% 100%)"></span><span aria-hidden="true" style="grid-area:1/1;visibility:hidden">${sapaan}</span><span aria-hidden="true" style="grid-area:1/1" data-isi></span></span>
     <small aria-hidden="true" style="flex:none;font-size:11px;opacity:.7">${waktu}</small></div>`);
   const bubble = $('#sapaan'), isi = bubble.querySelector('[data-isi]'), huruf = Array.from(sapaan);
   let n = 0;
