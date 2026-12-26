@@ -244,33 +244,24 @@ function homeShell() {
     <div id="home-data">${skeleton(4)}</div>`;
   $('#hero-search').onsubmit = search;
   const jam = new Date().getHours();
-  const sapaan = jam < 4 ? 'Halo Juragan, waktunya tidur. Kalau masih melek, top up-nya kami temani. 😑'
-    : jam < 11 ? 'Met pagi, Juragan! Awali hari dengan top up, biar makin semangat. 😁'
-    : jam < 15 ? 'Met siang, Juragan! Jangan lupa makan, top up-nya sambil santai. 😆'
-    : jam < 18 ? 'Met sore, Juragan! Waktunya rehat, mau main apa hari ini? ☺️'
-    : 'Met malam, Juragan! Siap mabar atau nonton live? 🤩';
+  const sapaan = jam < 4 ? 'Juragan, waktunya tidur 😑'
+    : jam < 11 ? 'Met pagi, Juragan! Semangat ya 😁'
+    : jam < 15 ? 'Met siang, Juragan! Jangan lupa makan 😆'
+    : jam < 18 ? 'Met sore, Juragan! Mau main apa? ☺️'
+    : 'Met malam, Juragan! Siap mabar? 🤩';
   document.querySelector('#sapaan')?.remove();
-  $('#hero-search').insertAdjacentHTML('beforebegin', `<div id="sapaan" role="status" aria-label="${sapaan}" style="display:flex;align-items:flex-end;justify-content:center;gap:8px;margin:0 auto 16px;text-align:left;transition:opacity .4s,transform .4s">
-    <span aria-hidden="true" style="display:grid;max-width:320px;padding:11px 15px;border-radius:18px 18px 18px 4px;background:#fff;color:#10232b;border:1px solid #e3e9ec;box-shadow:0 6px 0 #d5dee3,0 16px 30px rgba(7,26,34,.35),inset 0 2px 0 #fff;font-weight:600;line-height:1.5"><span style="grid-area:1/1;visibility:hidden">${sapaan}</span><span style="grid-area:1/1">● ● ●</span></span></div>`);
-  const bubble = $('#sapaan'), isi = bubble.lastElementChild.lastElementChild, huruf = Array.from(sapaan);
-  // kotak menyembul: muncul membal, lalu naik turun pelan
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    bubble.animate(
-      [{ opacity: 0, transform: 'translateY(40px) scale(.3)' }, { opacity: 1, transform: 'translateY(-14px) scale(1.1)', offset: .65 }, { opacity: 1, transform: 'none' }],
-      { duration: 800, delay: 300, easing: 'ease-out', fill: 'backwards' });
-    isi.parentElement.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-6px)' }],
-      { duration: 900, delay: 1100, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
-  }
-  let n = 0, ketik;
-  const mulai = setTimeout(() => ketik = setInterval(() => {
+  const waktu = new Date().toTimeString().slice(0, 5);
+  $('#hero-search').insertAdjacentHTML('beforebegin', `<div id="sapaan" role="status" aria-label="${sapaan}" style="display:flex;align-items:flex-end;justify-content:center;gap:6px;margin:0 auto 16px;text-align:left">
+    <span style="position:relative;display:grid;white-space:nowrap;font-size:clamp(11px,3.4vw,15px);padding:10px 14px;border-radius:18px;background:#8de055;color:#111;font-weight:500;line-height:1.5">
+      <span aria-hidden="true" style="position:absolute;left:-7px;top:8px;width:14px;height:12px;background:#8de055;clip-path:polygon(0 0,100% 0,100% 100%)"></span><span aria-hidden="true" style="grid-area:1/1;visibility:hidden">${sapaan}</span><span aria-hidden="true" style="grid-area:1/1" data-isi></span></span>
+    <small aria-hidden="true" style="flex:none;font-size:11px;opacity:.7">${waktu}</small></div>`);
+  const bubble = $('#sapaan'), isi = bubble.querySelector('[data-isi]'), huruf = Array.from(sapaan);
+  let n = 0;
+  const ketik = setInterval(() => {
     isi.textContent = huruf.slice(0, ++n).join('');
     if (n >= huruf.length) clearInterval(ketik);
-  }, 40), 800);
-  const tutup = () => {
-    clearTimeout(mulai); clearInterval(ketik); clearTimeout(habis); removeEventListener('hashchange', tutup);
-    bubble.style.opacity = 0; bubble.style.transform = 'translateY(10px)';
-    setTimeout(() => bubble.remove(), 400);
-  };
+  }, 50);
+  const tutup = () => { clearInterval(ketik); clearTimeout(habis); removeEventListener('hashchange', tutup); bubble.remove(); };
   const habis = setTimeout(tutup, 10000);
   addEventListener('hashchange', tutup);
   suggest($('#hero-search'));
