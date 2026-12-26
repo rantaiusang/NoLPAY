@@ -202,6 +202,16 @@ Deno.serve(async (req) => {
         if (rows.length < 1000) break;
       }
       out = all;
+    } else if (action === "supplier_delete") {
+      const s = must(await db.from("np_suppliers").select("name,code").eq("id", b.id).single());
+      if (String(s.code).toLowerCase().startsWith("melo")) throw new Error("Supplier Melo dipakai untuk sinkronisasi. Nonaktifkan saja.");
+      const used = await db.from("np_supplier_products").select("id", { count: "exact", head: true }).eq("supplier_id", b.id);
+      must(used);
+      if (used.count) throw new Error("Supplier masih punya SKU. Nonaktifkan saja.");
+      const r = await db.from("np_suppliers").delete().eq("id", b.id);
+      if (r.error?.code === "23503") throw new Error("Supplier masih dipakai data lain. Nonaktifkan saja.");
+      must(r);
+      b.table = "np_suppliers"; b.row = s;
     } else if (action === "host_list") {
       out = {
         hosts: must(await db.from("np_hosts").select("id,name,np_ofc(name)").order("name")),
@@ -250,7 +260,7 @@ Deno.serve(async (req) => {
       if (COLS[b.table].split(",").includes("slug") && !row.slug && row.name) row.slug = slug(String(row.name));
       if (b.table === "np_price_rules") priceRule(row, String(b.row.target ?? ""));
       if (b.id) must(await db.from(b.table).update(row).eq("id", b.id));
-      else { if (b.table === "np_suppliers") throw new Error("Supplier dibuat lewat sinkronisasi"); must(await db.from(b.table).insert(row)); }
+      else { if (b.table === "np_suppliers") { if (!row.name) throw new Error("Nama supplier wajib diisi"); row.code = "manual-" + slug(String(row.name)); row.api_base_url = ""; } must(await db.from(b.table).insert(row)); }
     } else if (action === "price") {
       const sp = must(await db.from("np_supplier_products").select("supplier_cost").eq("id", b.id).single());
       const price = b.price === "" ? null : Number(b.price); // kosong = ikut aturan harga
