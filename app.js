@@ -413,6 +413,28 @@ async function detail({ games }, slug, stale) {
     if (!$('#order').open) $('#order').showModal();
   };
   $('#order-x').onclick = () => $('#order').close();
+  // geser otomatis: kolom aktif naik ke atas, Enter pindah ke kolom berikutnya, hasil ringkasan langsung terlihat
+  $('#order').addEventListener('focusin', e => {
+    if (e.target.matches('[data-field]')) setTimeout(() => e.target.scrollIntoView({ behavior: 'smooth', block: 'center' }), 250);
+  });
+  // selesai mengetik (jeda 0,8 detik): geser ke kolom berikutnya atau tombol, tanpa memindahkan kursor
+  let jeda;
+  $('#order').addEventListener('input', e => {
+    if (!e.target.matches('[data-field]')) return;
+    clearTimeout(jeda);
+    jeda = setTimeout(() => {
+      if (!e.target.value.trim() || document.activeElement !== e.target) return;
+      const list = inputs(), next = list[list.indexOf(e.target) + 1] || $('#review');
+      next.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 800);
+  });
+  $('#order').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target.matches('[data-field]')) return;
+    e.preventDefault();
+    const list = inputs(), next = list[list.indexOf(e.target) + 1];
+    if (next) next.focus(); else $('#review').click();
+  });
+  $('#review').addEventListener('click', () => $('#check .card')?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
   $('#fields').innerHTML = meta.fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" data-field type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.');
   if (/bigo/i.test(g.name)) {
     $('#fields').insertAdjacentHTML('beforeend', '<label for="f-host">ID Host (opsional)</label><input id="f-host" data-field type="text" maxlength="40"><small id="host-name" role="status"></small>');
