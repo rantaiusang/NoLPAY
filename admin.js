@@ -16,6 +16,7 @@ const MENU = [
   ['Produk Jualan', 'tag', [['work', 'Produk Jualan']]],
   ['Katalog', 'game', [['np_games', 'Game & Produk'], ['classify', 'Kategori & Gambar'], ['public', 'Lihat Katalog Publik']]],
   ['Harga', 'tag', [['np_price_rules', 'Aturan Harga'], ['analysis', 'Analisis Kompetitor'], ['notif', 'Notifikasi Harga']]],
+  ['Registrasi Host', 'user', [['hosts', 'Registrasi Host']]],
   ['Pengaturan', 'user', [['np_suppliers', 'Supplier'], ['melo', 'Koneksi Melo'], ['logs', 'Log Aktivitas'], ['account', 'Akun Admin']]]
 ];
 // halaman yang tidak punya tombol menu sendiri: [judul, menu induk]
@@ -481,6 +482,35 @@ async function workspace(box) {
   await refresh();
 }
 
+async function hostsPage(box) {
+  const { hosts, ofc } = await call('host_list');
+  box.innerHTML = `<form class="auth">
+      <label>ID Host<input name="id" maxlength="40" required></label>
+      <label>Nama Host<input name="name" maxlength="80" required></label>
+      <label>Nama OFC<input name="ofc" list="ofc-list" maxlength="80" required></label>
+      <datalist id="ofc-list">${ofc.map(o => `<option value="${esc(o.name)}">`).join('')}</datalist>
+      <p><button class="btn">Simpan</button> <button type="button" class="chip" data-batal>Batal</button></p>
+    </form>
+    <div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Host</th><th>OFC</th><th></th></tr></thead><tbody>${
+      hosts.map((h, i) => `<tr><td>${esc(h.id)}</td><td>${esc(h.name)}</td><td>${esc(h.np_ofc.name)}</td><td><button class="chip" data-edit="${i}">Ubah</button></td></tr>`).join('')
+      || '<tr><td colspan="4">Belum ada host.</td></tr>'}</tbody></table></div>`;
+  const form = box.querySelector('form');
+  let edit = false;
+  box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+    const h = hosts[b.dataset.edit];
+    edit = true;
+    form.elements.id.value = h.id; form.elements.id.readOnly = true;
+    form.elements.name.value = h.name; form.elements.ofc.value = h.np_ofc.name;
+    form.scrollIntoView();
+  });
+  box.querySelector('[data-batal]').onclick = () => draw();
+  form.onsubmit = e => {
+    e.preventDefault();
+    const host = Object.fromEntries(new FormData(form));
+    run(async () => { await call('host_save', { host, edit }); toast('Host tersimpan'); draw(); }, e.submitter);
+  };
+}
+
 async function draw() {
   const root = document.querySelector('#adm'); if (!root) return;
   const box = document.createElement('div'); box.className = 'page'; box.innerHTML = '<div class="sk"></div><div class="sk"></div>';
@@ -488,6 +518,7 @@ async function draw() {
   const mine = tab, $ = s => box.querySelector(s);
   const related = TABS.find(t => t.some(([k]) => k === tab));
   try {
+    if (tab === 'hosts') return await hostsPage(box);
     if (tab === 'analysis') {
       await analysisPage(box);
     } else if (tab === 'notif') {
