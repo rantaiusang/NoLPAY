@@ -484,9 +484,9 @@ async function workspace(box) {
   await refresh();
 }
 
-async function reportPage(box, kind, month = new Date().toLocaleDateString('sv-SE').slice(0, 7)) {
+async function reportPage(box, kind, to = new Date().toLocaleDateString('sv-SE'), from = to.slice(0, 8) + '01') {
   const stock = kind === 'pubprod';
-  const rows = await call(stock ? 'public_products' : 'report', stock ? {} : { month });
+  const rows = await call(stock ? 'public_products' : 'report', stock ? {} : { from, to });
   if (!box.isConnected) return;
   const rp = v => v == null ? '-' : 'Rp' + Number(v).toLocaleString('id-ID');
   const hasil = d => d == null ? 'Modal belum ada' : d > 0 ? `Untung ${rp(d)}` : d < 0 ? `Rugi ${rp(-d)}` : 'Impas';
@@ -508,13 +508,13 @@ async function reportPage(box, kind, month = new Date().toLocaleDateString('sv-S
     const date = new Date(r.created_at).toLocaleDateString('id-ID');
     return kind === 'purchases' ? [date, ...name, rp(r.cost)] : [date, ...name, ...money];
   };
-  box.innerHTML = `${stock ? '' : `<label>Bulan <input type="month" value="${month}"></label>`}
+  box.innerHTML = `${stock ? '' : `<label>Dari tanggal <input type="date" data-from value="${from}"></label> <label>Sampai tanggal <input type="date" data-to value="${to}"></label>`}
     <p><strong>${total}</strong></p>
     ${list.length > known.length ? `<p>${list.length - known.length} baris tanpa harga beli tidak ikut dihitung untung rugi.</p>` : ''}
     <div style="overflow-x:auto"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${
       list.map(r => `<tr>${cells(r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}">Belum ada data.</td></tr>`}</tbody></table></div>`;
-  const pick = box.querySelector('input[type=month]');
-  if (pick) pick.onchange = () => pick.value && run(() => reportPage(box, kind, pick.value));
+  const a = box.querySelector('[data-from]'), z = box.querySelector('[data-to]');
+  if (a) a.onchange = z.onchange = () => a.value && z.value && run(() => reportPage(box, kind, z.value, a.value));
 }
 
 async function hostsPage(box) {
