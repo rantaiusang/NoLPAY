@@ -1,25 +1,19 @@
--- 1. Tabel ofc dan host
+-- Jalankan sekali saja. Lewati jika sudah pernah berhasil.
 create table public.np_ofc (
   id uuid primary key default gen_random_uuid(),
   name text not null unique
 );
-
 create table public.np_hosts (
   id text primary key check (id = lower(trim(id))),
   name text not null,
   ofc_id uuid not null references public.np_ofc(id)
 );
-
--- 2. ID host di pesanan (boleh kosong)
 alter table public.np_orders add column host_id text references public.np_hosts(id);
-
--- 3. Keamanan
 alter table public.np_ofc enable row level security;
 alter table public.np_hosts enable row level security;
 revoke all on public.np_ofc, public.np_hosts from anon, authenticated;
 grant all on public.np_ofc, public.np_hosts to service_role;
 
--- 4. Cek nama host dari ID
 create function public.np_host_name(p_id text) returns text
 language sql stable security definer set search_path = public as $$
   select h.name || ' (' || o.name || ')'
@@ -28,7 +22,6 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.np_host_name(text) to anon, authenticated;
 
--- 5. Rekap bulanan per ofc dan host
 create view public.np_ofc_rekap with (security_invoker = true) as
 select date_trunc('month', r.created_at at time zone 'Asia/Jakarta')::date as bulan,
        o.name as ofc, h.id as host_id, h.name as host,
