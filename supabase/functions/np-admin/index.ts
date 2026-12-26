@@ -177,6 +177,22 @@ Deno.serve(async (req) => {
       out.rows = await attachReasons(db, out.rows);
     } else if (action === "package_search") {
       out = await rpc("np_package_search", { p_q: String(b.q ?? "").slice(0, 100) });
+    } else if (action === "host_list") {
+      out = {
+        hosts: must(await db.from("np_hosts").select("id,name,np_ofc(name)").order("name")),
+        ofc: must(await db.from("np_ofc").select("name").order("name")),
+      };
+    } else if (action === "host_save") {
+      const id = String(b.host?.id ?? "").trim().toLowerCase();
+      const name = String(b.host?.name ?? "").trim();
+      const ofc = String(b.host?.ofc ?? "").trim();
+      if (!id || !name || !ofc) throw new Error("ID, nama host, dan OFC wajib diisi");
+      const o = must(await db.from("np_ofc").upsert({ name: ofc }, { onConflict: "name" }).select("id").single());
+      const row = { id, name, ofc_id: o.id };
+      const r = b.edit ? await db.from("np_hosts").update(row).eq("id", id) : await db.from("np_hosts").insert(row);
+      if (r.error?.code === "23505") throw new Error("ID host sudah terdaftar");
+      must(r);
+      b.table = "np_hosts"; b.row = row;
     } else if (action === "approve") {
       const items = b.all ? (await bulkRows(b, "match")).map((r: any) => ({ id: r.supplier_product_id, key: r.match_key })) : b.items;
       if (!Array.isArray(items) || !items.length) throw new Error("Tidak ada SKU yang bisa disetujui");
@@ -257,7 +273,7 @@ Deno.serve(async (req) => {
       out = await syncCatalog(db, b);
       if (out.done) await logMelo("melo_sync", "success", { total: out.total, lengkap: out.lengkap });
     } else throw new Error("Aksi tidak dikenal");
-    if (!["stats", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "price_list", "price_detail", "notif_list", "notif_read", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
+    if (!["stats", "host_list", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "price_list", "price_detail", "notif_list", "notif_read", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
       must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : action === "bulk" ? { game_id: b.game_id, active: !!b.active } : null) }));
     return reply(out);
   } catch (e) {
