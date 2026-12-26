@@ -563,6 +563,7 @@ function account() {
     <a class="profile-link" href="#/akun/profil">Lihat contoh profil</a></div>`;
   const tabs = [...view.querySelectorAll('[data-tab]')];
   window.npPiMount?.(view.querySelector('.account'), db);
+  window.npRefMount?.(view.querySelector('.account'), db);
   tabs.forEach(t => t.onclick = () => tabs.forEach(x => {
     x.setAttribute('aria-pressed', x === t); $('#' + x.dataset.tab).hidden = x !== t;
   }));
@@ -580,7 +581,7 @@ function account() {
     note.textContent = 'Memproses...';
     try {
       const { data, error } = isReg
-        ? await db.auth.signUp({ email, password, options: { data: { whatsapp: $('#reg-wa').value.trim() } } })
+        ? await db.auth.signUp({ email, password, options: { data: { whatsapp: $('#reg-wa').value.trim(), ref: window.npRef?.() } } })
         : await db.auth.signInWithPassword({ email, password });
       if (error) {
         console.error(error);
