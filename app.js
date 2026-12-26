@@ -246,18 +246,21 @@ function homeShell() {
   const jam = new Date().getHours();
   const sapaan = jam < 4 ? 'Halo Juragan, waktunya tidur. Kalau masih melek, top up-nya kami temani. 😑'
     : jam < 11 ? 'Met pagi, Juragan! Awali hari dengan top up, biar makin semangat. 😁'
-    : jam < 15 ? 'Met siang, Juragan! Jangan lupa makan, top up-nya sambil santai. 😆😂'
+    : jam < 15 ? 'Met siang, Juragan! Jangan lupa makan, top up-nya sambil santai. 😆'
     : jam < 18 ? 'Met sore, Juragan! Waktunya rehat, mau main apa hari ini? ☺️'
-    : 'Met malam, Juragan! Siap mabar atau nonton live? 🤩😃';
+    : 'Met malam, Juragan! Siap mabar atau nonton live? 🤩';
   document.querySelector('#sapaan')?.remove();
   $('#hero-search').insertAdjacentHTML('beforebegin', `<div id="sapaan" role="status" aria-label="${sapaan}" style="display:flex;align-items:flex-end;justify-content:center;gap:8px;margin:0 auto 16px;text-align:left;transition:opacity .4s,transform .4s">
-    <span aria-hidden="true" style="flex:none;width:38px;height:38px;border-radius:50%;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;font-size:21px">🤖</span>
-    <span aria-hidden="true" style="display:grid;max-width:320px;padding:11px 15px;border-radius:18px 18px 18px 4px;background:var(--surface);color:var(--text);border:1px solid var(--line);box-shadow:0 10px 26px rgba(7,26,34,.22);font-weight:600;line-height:1.5"><span style="grid-area:1/1;visibility:hidden">${sapaan}</span><span style="grid-area:1/1">● ● ●</span></span></div>`);
+    <span aria-hidden="true" style="display:grid;max-width:320px;padding:11px 15px;border-radius:18px 18px 18px 4px;background:#fff;color:#10232b;border:1px solid #e3e9ec;box-shadow:0 6px 0 #d5dee3,0 16px 30px rgba(7,26,34,.35),inset 0 2px 0 #fff;font-weight:600;line-height:1.5"><span style="grid-area:1/1;visibility:hidden">${sapaan}</span><span style="grid-area:1/1">● ● ●</span></span></div>`);
   const bubble = $('#sapaan'), isi = bubble.lastElementChild.lastElementChild, huruf = Array.from(sapaan);
-  // kotak menyembul
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) bubble.animate(
-    [{ opacity: 0, transform: 'translateY(24px) scale(.6)' }, { opacity: 1, transform: 'translateY(-6px) scale(1.04)', offset: .7 }, { opacity: 1, transform: 'none' }],
-    { duration: 600, easing: 'ease-out' });
+  // kotak menyembul: muncul membal, lalu naik turun pelan
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    bubble.animate(
+      [{ opacity: 0, transform: 'translateY(40px) scale(.3)' }, { opacity: 1, transform: 'translateY(-14px) scale(1.1)', offset: .65 }, { opacity: 1, transform: 'none' }],
+      { duration: 800, delay: 300, easing: 'ease-out', fill: 'backwards' });
+    isi.parentElement.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-6px)' }],
+      { duration: 900, delay: 1100, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
+  }
   let n = 0, ketik;
   const mulai = setTimeout(() => ketik = setInterval(() => {
     isi.textContent = huruf.slice(0, ++n).join('');
