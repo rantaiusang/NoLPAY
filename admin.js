@@ -805,6 +805,7 @@ window.npAdmin = async () => {
     return;
   }
   if (stale()) return;
+  localStorage.setItem(SEEN, Date.now());
   view.innerHTML = `<div class="nx">
     <div class="scrim"></div>
     <aside class="side" id="side" aria-label="Menu admin">
@@ -827,3 +828,22 @@ window.npAdmin = async () => {
   $('#out-btn').onclick = logout;
   mark(); draw();
 };
+
+// keluar otomatis setelah 30 menit tanpa aktivitas (berlaku untuk semua tab)
+const SEEN = 'np_admin_seen', IDLE_MS = 30 * 60 * 1000;
+let lastPing = Date.now();
+const idle = () => { const t = Number(localStorage.getItem(SEEN)); return t > 0 && Date.now() - t >= IDLE_MS; };
+async function checkIdle() {
+  if (!idle()) return;
+  localStorage.removeItem(SEEN);
+  await logout();
+  toast('Keluar otomatis karena 30 menit tidak ada aktivitas.');
+}
+['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'].forEach(ev => addEventListener(ev, () => {
+  if (!document.querySelector('#adm') || idle()) return;
+  localStorage.setItem(SEEN, Date.now());
+  // beri tahu server bahwa admin masih aktif, paling sering tiap 5 menit
+  if (Date.now() - lastPing > 5 * 60 * 1000) { lastPing = Date.now(); call('session').catch(() => {}); }
+}, { capture: true, passive: true }));
+setInterval(checkIdle, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdle(); });
