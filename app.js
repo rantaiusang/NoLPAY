@@ -372,8 +372,12 @@ async function detail({ games }, slug, stale) {
         <div class="glowbox"><h3 class="desc-title">Top up ${esc(g.name)}, tanpa ribet</h3><p class="desc">${esc(g.description || 'Pilih nominal yang pas, isi data tujuan, lalu cek lagi pesananmu sebelum lanjut.')}</p><ul class="points"><li>Harga terlihat jelas di tiap nominal</li><li>Pilih nominal sesuai kebutuhan</li><li>Ringkasan bisa dicek dulu</li></ul></div></aside>
       <div>
         <h2>Pilih nominal</h2><div class="pack-panel" id="packs">${skeleton(4)}</div>
-        <h2>Data tujuan</h2><div id="fields">${skeleton(2)}</div>
-        <div class="card total"><p id="sum">Belum ada nominal dipilih.</p><button class="btn" id="review">Cek ringkasan</button></div><div id="check" role="status"></div>
+        <dialog id="order" aria-labelledby="order-title" style="width:min(92vw,440px);max-height:88vh;overflow:auto;box-sizing:border-box;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--text);box-shadow:0 20px 50px rgba(0,0,0,.35)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 id="order-title" style="margin:0">Data tujuan</h2><button type="button" id="order-x" aria-label="Tutup dan ganti nominal" style="flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer">×</button></div>
+          <div class="card total"><p id="sum">Belum ada nominal dipilih.</p></div>
+          <div id="fields">${skeleton(2)}</div>
+          <p><button class="btn" id="review" style="width:100%">Cek ringkasan</button></p><div id="check" role="status"></div>
+        </dialog>
       </div></div>`;
 
   let chosen = null, ready = false;
@@ -405,7 +409,9 @@ async function detail({ games }, slug, stale) {
     $('#sum').innerHTML = `<span class="sum-name">${shown(p)}</span>: ${rp(p.selling_price)}`;
     // gambar mengikuti varian bila supplier memberi gambar untuk nominal ini
     $('#pic').innerHTML = media([p.image_url, ...gameImages(g)], g.cat, g.name);
+    if (!$('#order').open) $('#order').showModal();
   };
+  $('#order-x').onclick = () => $('#order').close();
   $('#fields').innerHTML = meta.fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" data-field type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.');
   if (/bigo/i.test(g.name)) {
     $('#fields').insertAdjacentHTML('beforeend', '<label for="f-host">ID Host (opsional)</label><input id="f-host" data-field type="text" maxlength="40"><small id="host-name" role="status"></small>');
