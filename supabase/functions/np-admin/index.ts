@@ -99,11 +99,17 @@ Deno.serve(async (req) => {
     let out: any = { ok: true };
     if (action === "stats") {
       const n = async (t: string, f: any = {}) => { const r = await db.from(t).select("*", { count: "exact", head: true }).match(f); must(r); return r.count; };
-      out = { "Total game": await n("np_games"), "Game aktif": await n("np_games", { is_active: true }), "Produk aktif": await n("np_game_products", { is_active: true }),
-        "Paket nominal": await n("np_game_packages"), "Supplier aktif": await n("np_suppliers", { is_active: true }),
-        "SKU tersedia": await n("np_supplier_products", { supplier_status: "available" }), "Mapping SKU": await n("np_package_supplier_map"),
-        "Produk tanpa kategori": await (async () => { const r = await db.from("np_games").select("*", { count: "exact", head: true }).is("category_id", null); must(r); return r.count; })(),
-        "Harga jual aktif": await n("np_product_settings", { is_active: true }), "Katalog publik": await n("np_public_catalog") };
+      const noCat = db.from("np_games").select("*", { count: "exact", head: true }).is("category_id", null)
+        .then((r: any) => { must(r); return r.count; });
+      const jobs: [string, PromiseLike<any>][] = [
+        ["Total game", n("np_games")], ["Game aktif", n("np_games", { is_active: true })],
+        ["Produk aktif", n("np_game_products", { is_active: true })], ["Paket nominal", n("np_game_packages")],
+        ["Supplier aktif", n("np_suppliers", { is_active: true })],
+        ["SKU tersedia", n("np_supplier_products", { supplier_status: "available" })],
+        ["Mapping SKU", n("np_package_supplier_map")], ["Produk tanpa kategori", noCat],
+        ["Harga jual aktif", n("np_product_settings", { is_active: true })], ["Katalog publik", n("np_public_catalog")],
+      ];
+      out = Object.fromEntries(await Promise.all(jobs.map(async ([k, p]) => [k, await p])));
       try {
         const s = await rpc("np_sku_summary");
         Object.assign(out, { "SKU belum dipetakan": s.unmapped, "SKU sudah dipetakan": s.mapped, "SKU belum punya harga": s.noprice,
@@ -177,6 +183,25 @@ Deno.serve(async (req) => {
       out.rows = await attachReasons(db, out.rows);
     } else if (action === "package_search") {
       out = await rpc("np_package_search", { p_q: String(b.q ?? "").slice(0, 100) });
+    } else if (action === "report" || action === "public_products") {
+      let from = "", to = "";
+      if (action === "report") {
+        const m = String(b.month ?? "");
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new Error("Bulan tidak valid");
+        const [y, mo] = m.split("-").map(Number);
+        from = `${m}-01T00:00:00+07:00`;
+        to = `${mo === 12 ? y + 1 : y}-${String(mo % 12 + 1).padStart(2, "0")}-01T00:00:00+07:00`;
+      }
+      const all: any[] = [];
+      for (;;) {
+        const q = action === "report"
+          ? db.from("np_admin_laporan").select("*").gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).order("id")
+          : db.from("np_admin_produk").select("*").order("game").order("price").order("package_id");
+        const rows = must(await q.range(all.length, all.length + 999));
+        all.push(...rows);
+        if (rows.length < 1000) break;
+      }
+      out = all;
     } else if (action === "host_list") {
       out = {
         hosts: must(await db.from("np_hosts").select("id,name,np_ofc(name)").order("name")),
@@ -273,7 +298,7 @@ Deno.serve(async (req) => {
       out = await syncCatalog(db, b);
       if (out.done) await logMelo("melo_sync", "success", { total: out.total, lengkap: out.lengkap });
     } else throw new Error("Aksi tidak dikenal");
-    if (!["stats", "host_list", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "price_list", "price_detail", "notif_list", "notif_read", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
+    if (!["stats", "report", "public_products", "host_list", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "price_list", "price_detail", "notif_list", "notif_read", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
       must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : action === "bulk" ? { game_id: b.game_id, active: !!b.active } : null) }));
     return reply(out);
   } catch (e) {
