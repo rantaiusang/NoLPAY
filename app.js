@@ -372,11 +372,12 @@ async function detail({ games }, slug, stale) {
         <div class="glowbox"><h3 class="desc-title">Top up ${esc(g.name)}, tanpa ribet</h3><p class="desc">${esc(g.description || 'Pilih nominal yang pas, isi data tujuan, lalu cek lagi pesananmu sebelum lanjut.')}</p><ul class="points"><li>Harga terlihat jelas di tiap nominal</li><li>Pilih nominal sesuai kebutuhan</li><li>Ringkasan bisa dicek dulu</li></ul></div></aside>
       <div>
         <h2>Pilih nominal</h2><div class="pack-panel" id="packs">${skeleton(4)}</div>
+        <style>#order,#order::backdrop{transition:none}.pack{touch-action:manipulation}</style>
         <dialog id="order" aria-labelledby="order-title" style="width:min(92vw,440px);max-height:88vh;overflow:auto;box-sizing:border-box;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--text);box-shadow:0 20px 50px rgba(0,0,0,.35)">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 id="order-title" style="margin:0">Data tujuan</h2><button type="button" id="order-x" aria-label="Tutup dan ganti nominal" style="flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer">×</button></div>
           <div class="card total"><p id="sum">Belum ada nominal dipilih.</p></div>
           <div id="fields">${skeleton(2)}</div>
-          <p><button class="btn" id="review" style="width:100%">Cek ringkasan</button></p><div id="check" role="status"></div>
+          <p style="margin:28px 0 14px"><button class="btn" id="review" style="width:100%">Cek ringkasan</button></p><div id="check" role="status"></div>
         </dialog>
       </div></div>`;
 
