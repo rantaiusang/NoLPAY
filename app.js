@@ -276,6 +276,24 @@ function homeData(games) {
   runSlider();
 }
 
+const tenang = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// ganti isi daftar; kartu yang sama dipakai lagi lalu digeser dari posisi lama ke posisi baru
+function geser(box, html) {
+  const lama = new Map([...box.querySelectorAll('.product')].map(el => [el.getAttribute('href'), { el, r: el.getBoundingClientRect() }]));
+  box.innerHTML = html;
+  box.querySelectorAll('.product').forEach(baru => {
+    const dulu = lama.get(baru.getAttribute('href'));
+    const el = dulu ? dulu.el : baru;
+    if (dulu) baru.replaceWith(el);
+    if (tenang() || !el.animate || !lama.size) return;
+    el.getAnimations().forEach(a => a.cancel());
+    const r = el.getBoundingClientRect();
+    const dari = dulu ? `translate(${dulu.r.left - r.left}px, ${dulu.r.top - r.top}px)` : 'translateY(40px)';
+    el.animate([{ transform: dari, opacity: dulu ? 1 : 0 }, { transform: 'none', opacity: 1 }],
+      { duration: 380, easing: 'cubic-bezier(.22,1,.36,1)' });
+  });
+}
+
 function catalog({ cats, games }, slug) {
   const cat = cats.find(c => (c.slug || c.id) === slug);
   view.innerHTML = `<h1 class="title">${cat ? esc(cat.name) : 'Katalog produk'}</h1>${cat?.description ? `<p>${esc(cat.description)}</p>` : ''}
@@ -289,9 +307,17 @@ function catalog({ cats, games }, slug) {
     const list = find(games.filter(g => !cat || g.category_id === cat.id), q);
     if (by) list.sort(by === 'price' ? (a, b) => a.min - b.min : (a, b) => a.name.localeCompare(b.name, 'id'));
     $('#count').textContent = `${list.length} produk`;
-    $('#list').innerHTML = !list.length && games.length ? empty('Tidak ada produk yang cocok dengan pencarian ini.') : cards(list);
+    geser($('#list'), !list.length && games.length ? empty('Tidak ada produk yang cocok dengan pencarian ini.') : cards(list));
   };
-  $('#q').oninput = draw; $('#sort').onchange = draw;
+  // saat mengetik, halaman naik agar hasil langsung terlihat di atas keyboard
+  const naik = () => {
+    const isi = $('#q').value.trim();
+    $('#list').style.minHeight = isi ? '100vh' : '';
+    if (!isi) return;
+    const jarak = $('#q').getBoundingClientRect().top - document.querySelector('.site').offsetHeight - 8;
+    if (jarak > 4) scrollBy({ top: jarak, behavior: tenang() ? 'auto' : 'smooth' });
+  };
+  $('#q').oninput = () => { draw(); naik(); }; $('#sort').onchange = draw;
   draw();
 }
 
