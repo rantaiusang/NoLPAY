@@ -1,0 +1,85 @@
+-- Komisi referal dan laporan admin. Jalankan SETELAH 20261226000000_np_referral.sql.
+begin;
+
+-- persen komisi dari KEUNTUNGAN (0.20 = 20%). Ubah angka ini bila perlu.
+create function public.np_referral_rate() returns numeric
+language sql immutable as $$ select 0.20::numeric $$;
+
+create table public.np_commissions (
+  order_id uuid primary key references public.np_orders(id) on delete cascade,
+  user_id uuid not null references public.np_profiles(id) on delete cascade,
+  referrer_id uuid not null references public.np_profiles(id) on delete cascade,
+  profit numeric not null,
+  amount numeric not null,
+  status text not null default 'sah' check (status in ('sah', 'batal')),
+  created_at timestamptz not null default now()
+);
+create index on public.np_commissions (referrer_id, created_at);
+alter table public.np_commissions enable row level security;
+revoke all on public.np_commissions from public, anon, authenticated;
+
+-- dicatat saat pesanan sukses; dibatalkan saat gagal atau refund
+create function public.np_handle_commission() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_ref uuid; v_cost numeric; v_profit numeric;
+begin
+  if new.status <> 'success' then
+    update np_commissions set status = 'batal' where order_id = new.id;
+    return new;
+  end if;
+  update np_commissions set status = 'sah' where order_id = new.id;
+  if found then return new; end if;
+  select referrer_id into v_ref from np_referrals where user_id = new.user_id;
+  select s.supplier_cost into v_cost
+    from np_package_supplier_map m join np_supplier_products s on s.id = m.supplier_product_id
+    where m.package_id = new.package_id
+    order by m.is_preferred desc nulls last, m.priority nulls last limit 1;
+  v_profit := new.amount - v_cost;
+  if v_ref is not null and v_cost > 0 and v_profit > 0 then
+    insert into np_commissions (order_id, user_id, referrer_id, profit, amount)
+    values (new.id, new.user_id, v_ref, v_profit, floor(v_profit * np_referral_rate()));
+  end if;
+  return new;
+end $$;
+
+create trigger np_order_commission after insert or update of status on public.np_orders
+  for each row execute function public.np_handle_commission();
+
+-- laporan per bulan (waktu Indonesia Barat), p_month = 'YYYY-MM'
+create function public.np_referral_report(p_month text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with r as (
+    select n.referrer_id, n.user_id, p.username,
+      to_char(n.created_at at time zone 'Asia/Jakarta', 'YYYY-MM') bulan
+    from np_referrals n join np_profiles p on p.id = n.user_id
+  ), c as (
+    select referrer_id, user_id, amount,
+      to_char(created_at at time zone 'Asia/Jakarta', 'YYYY-MM') bulan
+    from np_commissions where status = 'sah'
+  ), teman as (
+    select r.referrer_id, r.username, r.bulan,
+      (select count(*) from c where c.user_id = r.user_id and c.bulan = p_month) transaksi,
+      (select coalesce(sum(amount), 0) from c where c.user_id = r.user_id and c.bulan = p_month) komisi
+    from r
+  ), pengajak as (
+    select p.username, p.whatsapp,
+      count(*) total, count(*) filter (where t.bulan = p_month) baru, sum(t.komisi) komisi,
+      jsonb_agg(jsonb_build_object('username', t.username, 'bulan', t.bulan,
+        'transaksi', t.transaksi, 'komisi', t.komisi) order by t.komisi desc, t.username) daftar
+    from teman t join np_profiles p on p.id = t.referrer_id
+    group by p.id, p.username, p.whatsapp
+  ), riwayat as (
+    select bulan, sum(daftar) daftar, sum(komisi) komisi from (
+      select bulan, 1 daftar, 0 komisi from r
+      union all select bulan, 0, amount from c
+    ) x group by bulan order by bulan desc limit 12
+  )
+  select jsonb_build_object(
+    'rate', np_referral_rate(),
+    'rows', coalesce((select jsonb_agg(to_jsonb(a) order by a.komisi desc, a.total desc) from pengajak a), '[]'::jsonb),
+    'history', coalesce((select jsonb_agg(to_jsonb(h) order by h.bulan desc) from riwayat h), '[]'::jsonb))
+$$;
+revoke all on function public.np_referral_report(text) from public, anon, authenticated;
+grant execute on function public.np_referral_report(text) to service_role;
+
+commit;
