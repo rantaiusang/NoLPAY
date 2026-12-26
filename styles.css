@@ -508,3 +508,25 @@ body:not(.is-admin) [data-field]:focus{border-color:var(--primary);box-shadow:in
 /* Pertanyaan FAQ: kotak putih menyembul, sama seperti kotak jawaban */
 .narrow-page .faq{background:linear-gradient(180deg,#fff 0%,#fff 60%,#f1f3f5 100%);border:1px solid #dde3e7;box-shadow:inset 0 2px 0 #fff,inset 0 -4px 8px #071a220f,0 4px 0 #d3dade,0 12px 22px #071a2233}
 .narrow-page .faq.open{border-color:var(--primary);box-shadow:inset 0 2px 0 #fff,0 0 0 2px #21c6b733,0 0 18px #21c6b74d,0 12px 22px #071a2233}
+
+/* === Scroll ringan: cahaya tetap ada, tapi tidak lagi berdenyut (denyut bayangan digambar ulang tiap frame) === */
+.hero h1.glow-title,
+.foot nav,
+.summary .glowbox,
+.tabbar a.on span,
+body:not(.is-admin) .grid.products>.product,
+body:not(.is-admin) .pack.on{animation:none!important}
+.hero h1.glow-title span{filter:none;animation:slogan-in .7s cubic-bezier(.2,.7,.3,1) both}
+
+/* === Pop up halus === */
+dialog{overscroll-behavior:contain;transform:translateY(24px) scale(.97);
+  transition:opacity .3s ease,transform .38s cubic-bezier(.22,1,.36,1),display .38s allow-discrete,overlay .38s allow-discrete}
+dialog[open]{transform:none}
+dialog::backdrop{transition:background-color .38s ease,display .38s allow-discrete,overlay .38s allow-discrete}
+@starting-style{dialog[open],.inv-pop[open]{opacity:0;transform:translateY(24px) scale(.97)}}
+html:has(dialog[open]){overflow:hidden}
+.toast{animation:slide .38s cubic-bezier(.22,1,.36,1),pudar .35s ease 3.65s forwards}
+#sapaan{animation:in .4s cubic-bezier(.22,1,.36,1),pudar .4s ease 9.6s forwards}
+.suggest{animation:drop .22s cubic-bezier(.22,1,.36,1)}
+#check>*{animation:in .3s cubic-bezier(.22,1,.36,1)}
+@keyframes pudar{to{opacity:0;transform:translateY(8px)}}
