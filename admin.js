@@ -34,7 +34,7 @@ function ask(text) {
   return new Promise(done => {
     const d = document.createElement('dialog');
     d.innerHTML = `<form method="dialog"><h3>Konfirmasi</h3><p>${esc(text)}</p><div class="actions"><button class="chip" value="">Batal</button><button class="btn" value="ok">Lanjutkan</button></div></form>`;
-    document.body.append(d); d.onclose = () => { setTimeout(() => d.remove(), 220); done(d.returnValue === 'ok'); }; d.showModal();
+    document.body.append(d); d.onclose = () => { setTimeout(() => d.remove(), 400); done(d.returnValue === 'ok'); }; d.showModal();
   });
 }
 const LABELS = { icon:'Ikon kategori', name:'Nama', slug:'Slug (kosongkan untuk otomatis)', category_id:'Kategori', publisher:'Publisher', logo_url:'URL logo', banner_url:'URL banner', description:'Deskripsi', sort_order:'Urutan', game_id:'Game', product_type:'Tipe produk', game_product_id:'Produk', nominal_value:'Nilai nominal', nominal_unit:'Satuan', display_order:'Urutan', package_id:'Nominal tujuan', selling_price:'Harga khusus (Rp, kosongkan untuk ikut aturan)', target:'Berlaku untuk', fixed_margin:'Margin tetap (Rp)', margin_percent:'Markup dari modal (%)', min_margin:'Untung minimal (Rp)' };
@@ -94,7 +94,7 @@ async function modal(title, fields, row, save) {
   d.innerHTML = `<form method="dialog"><h3>${title}</h3>${inputs.join('')}<p><button class="btn" value="ok">Simpan</button> <button class="chip" value="">Batal</button></p></form>`;
   document.body.append(d); d.showModal();
   d.querySelectorAll('[data-url]').forEach(i => i.onchange = () => i.parentElement.nextElementSibling.innerHTML = media([i.value], null, 'Pratinjau'));
-  d.onclose = () => { setTimeout(() => d.remove(), 220); if (d.returnValue !== 'ok') return;
+  d.onclose = () => { setTimeout(() => d.remove(), 400); if (d.returnValue !== 'ok') return;
     const out = {}; for (const k of fields) { const el = d.querySelector(`[name="${k}"]`); out[k] = el.type === 'checkbox' ? el.checked : (el.value.trim() === '' ? (k.includes('order') ? 0 : null) : el.value.trim()); }
     run(async () => { await save(out); toast('Tersimpan'); draw(); }); };
 }
@@ -186,7 +186,7 @@ async function globalRule() {
 function mapDialog(r, done) {
   const d = document.createElement('dialog');
   d.innerHTML = `<h3>Petakan ${esc(r.supplier_sku)}</h3><p>${esc(r.game)}: ${esc(r.name)}</p><input type="search" aria-label="Cari nominal" placeholder="Game dan nominal, lalu Enter"><select size="8" aria-label="Nominal"></select><p><button class="btn">Simpan</button> <button class="chip">Batal</button></p>`;
-  document.body.append(d); d.showModal(); d.onclose = () => setTimeout(() => d.remove(), 220);
+  document.body.append(d); d.showModal(); d.onclose = () => setTimeout(() => d.remove(), 400);
   const q = d.querySelector('input'), list = d.querySelector('select'), [ok, cancel] = d.querySelectorAll('button');
   const find = () => run(async () => { list.innerHTML = (await call('package_search', { q: q.value })).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('') || '<option value="">Tidak ada nominal yang cocok</option>'; });
   q.value = r.game; q.onkeydown = e => { if (e.key === 'Enter') find(); }; find();
