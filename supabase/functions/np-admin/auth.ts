@@ -4,7 +4,7 @@ import { Buffer } from "node:buffer";
 
 const ORIGIN = Deno.env.get("NP_ADMIN_ORIGIN") ?? "https://nolpay.vercel.app";
 const COOKIE = "__Host-np_admin";
-const MAX_AGE = 8 * 3600, IDLE = 3600; // detik
+const MAX_AGE = 8 * 3600, IDLE = 1800; // detik
 const N = 32768, R = 8, P = 3;
 
 export class HttpError extends Error {
