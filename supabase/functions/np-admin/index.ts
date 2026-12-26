@@ -186,16 +186,15 @@ Deno.serve(async (req) => {
     } else if (action === "report" || action === "public_products") {
       let from = "", to = "";
       if (action === "report") {
-        const m = String(b.month ?? "");
-        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new Error("Bulan tidak valid");
-        const [y, mo] = m.split("-").map(Number);
-        from = `${m}-01T00:00:00+07:00`;
-        to = `${mo === 12 ? y + 1 : y}-${String(mo % 12 + 1).padStart(2, "0")}-01T00:00:00+07:00`;
+        const day = /^\d{4}-\d{2}-\d{2}$/;
+        if (!day.test(b.from) || !day.test(b.to) || b.from > b.to) throw new Error("Rentang tanggal tidak valid");
+        from = `${b.from}T00:00:00+07:00`;
+        to = `${b.to}T23:59:59.999999+07:00`;
       }
       const all: any[] = [];
       for (;;) {
         const q = action === "report"
-          ? db.from("np_admin_laporan").select("*").gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).order("id")
+          ? db.from("np_admin_laporan").select("*").gte("created_at", from).lte("created_at", to).order("created_at", { ascending: false }).order("id")
           : db.from("np_admin_produk").select("*").order("game").order("price").order("package_id");
         const rows = must(await q.range(all.length, all.length + 999));
         all.push(...rows);
