@@ -237,6 +237,65 @@ function saveHome(games) {
 
 const skeleton = n => `<div class="grid products loading" role="status" aria-label="Memuat">${'<div class="sk"></div>'.repeat(n)}</div>`;
 
+// Sapaan beranda per waktu. Tambah/ubah kalimat di sini (usahakan maks. ±42 karakter agar muat di HP).
+const SAPAAN = {
+  tengahMalam: [ // 23.00 - 03.59
+    'Juragan, kok belum bobo? 🥱',
+    'Begadang lagi nih, Juragan? 🦉',
+    'Sepi ya... aku temenin deh 🤗',
+    'Satu match lagi, terus tidur ya 😴',
+    'Jangan sering begadang, Juragan 🥺',
+  ],
+  subuh: [ // 04.00 - 05.59
+    'Subuh-subuh udah mampir aja 🥹',
+    'Rajin amat bangunnya, Juragan 😳',
+    'Melek dulu, baru top up 😆',
+    'Semoga rezekimu lancar, Juragan 🤲',
+  ],
+  pagi: [ // 06.00 - 10.59
+    'Met pagi, Juragan! Udah sarapan? 🍳',
+    'Pagi! Tidurnya nyenyak gak? 😊',
+    'Ngopi dulu yuk, baru mabar ☕',
+    'Semangat ya hari ini, Juragan 💪',
+    'Seneng deh pagi-pagi ketemu kamu 😁',
+  ],
+  siang: [ // 11.00 - 14.59
+    'Met siang! Jangan telat makan ya 🍛',
+    'Panas ya? Ngadem dulu sini 🧊',
+    'Capek? Rehat bentar, Juragan 😌',
+    'Es teh dulu, biar adem 🧋',
+    'Udah makan belum, Juragan? 😋',
+  ],
+  sore: [ // 15.00 - 17.59
+    'Met sore! Gimana harinya? ☺️',
+    'Udah pulang, Juragan? Santai dulu 🛵',
+    'Capek ya? Healing di game yuk 🎮',
+    'Sore gini enaknya ngapain ya? 🤔',
+    'Hati-hati di jalan ya, Juragan 🤗',
+  ],
+  malam: [ // 18.00 - 22.59
+    'Met malem, Juragan! Siap mabar? 🤩',
+    'Malem! Udah makan belum nih? 🍜',
+    'Squad udah nungguin tuh 🔥',
+    'Gimana hari ini? Aman kan? 😊',
+    'Rebahan sambil push rank yuk 🛋️',
+  ],
+};
+
+// bergiliran: semua kalimat tampil dulu sebelum ada yang terulang
+function pilihSapaan(jam) {
+  const slot = jam < 4 || jam >= 23 ? 'tengahMalam' : jam < 6 ? 'subuh' : jam < 11 ? 'pagi'
+    : jam < 15 ? 'siang' : jam < 18 ? 'sore' : 'malam';
+  const daftar = SAPAAN[slot], key = 'np_sapaan_' + slot;
+  let i = Math.floor(Math.random() * daftar.length);
+  try {
+    const lama = localStorage.getItem(key);
+    if (lama !== null) i = (Number(lama) + 1) % daftar.length;
+    localStorage.setItem(key, i);
+  } catch {}
+  return daftar[i];
+}
+
 // kerangka beranda tampil langsung, tanpa menunggu data
 function homeShell() {
   view.innerHTML = `<section class="hero"><h1 class="glow-title"><span>Mudah dicari</span><span>Harga transparan</span><span>Praktis digunakan</span></h1>
@@ -244,11 +303,7 @@ function homeShell() {
     <div id="home-data">${skeleton(4)}</div>`;
   $('#hero-search').onsubmit = search;
   const jam = new Date().getHours();
-  const sapaan = jam < 4 ? 'Juragan, waktunya tidur 😑'
-    : jam < 11 ? 'Met pagi, Juragan! Semangat ya 😁'
-    : jam < 15 ? 'Met siang, Juragan! Jangan lupa makan 😆'
-    : jam < 18 ? 'Met sore, Juragan! Mau main apa? ☺️'
-    : 'Met malam, Juragan! Siap mabar? 🤩';
+  const sapaan = pilihSapaan(jam);
   document.querySelector('#sapaan')?.remove();
   const waktu = new Date().toTimeString().slice(0, 5);
   $('#hero-search').insertAdjacentHTML('beforebegin', `<div id="sapaan" role="status" aria-label="${sapaan}" style="display:flex;align-items:flex-end;justify-content:center;gap:6px;margin:0 auto 16px;text-align:left">
