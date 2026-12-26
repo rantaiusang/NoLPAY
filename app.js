@@ -244,12 +244,28 @@ function homeShell() {
     <div id="home-data">${skeleton(4)}</div>`;
   $('#hero-search').onsubmit = search;
   const jam = new Date().getHours();
-  const sapaan = jam < 4 ? '😴 Halo Juragan, waktunya tidur. Kalau masih melek, top up-nya kami temani.'
-    : jam < 11 ? '☀️ Halo Juragan, met pagi! Awali hari dengan top up, biar makin semangat.'
-    : jam < 15 ? '🌤️ Met siang, Juragan! Jangan lupa makan, top up-nya sambil santai.'
-    : jam < 18 ? '🌇 Met sore, Juragan! Waktunya rehat, mau main apa hari ini?'
-    : '🌙 Met malam, Juragan! Siap mabar atau nonton live?';
-  $('#hero-search').insertAdjacentHTML('beforebegin', `<p role="status"><strong>${sapaan}</strong></p>`);
+  const sapaan = jam < 4 ? 'Halo Juragan, waktunya tidur. Kalau masih melek, top up-nya kami temani. 🥱🌙'
+    : jam < 11 ? 'Met pagi, Juragan! Awali hari dengan top up, biar makin semangat. ☀️🤗'
+    : jam < 15 ? 'Met siang, Juragan! Jangan lupa makan, top up-nya sambil santai. 🍛😎'
+    : jam < 18 ? 'Met sore, Juragan! Waktunya rehat, mau main apa hari ini? 🌇☕'
+    : 'Met malam, Juragan! Siap mabar atau nonton live? 🎮✨';
+  document.querySelector('#sapaan')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<div id="sapaan" role="status" aria-label="${sapaan}" style="position:fixed;left:14px;right:14px;bottom:calc(84px + env(safe-area-inset-bottom, 0px));z-index:60;display:flex;align-items:flex-end;gap:8px;pointer-events:none;transition:opacity .4s,transform .4s">
+    <span aria-hidden="true" style="flex:none;width:38px;height:38px;border-radius:50%;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;font-size:21px">🤖</span>
+    <span aria-hidden="true" style="max-width:300px;padding:11px 15px;border-radius:18px 18px 18px 4px;background:var(--surface);color:var(--text);border:1px solid var(--line);box-shadow:0 8px 24px rgba(7,26,34,.18);font-weight:600;line-height:1.5">● ● ●</span></div>`);
+  const bubble = $('#sapaan'), isi = bubble.lastElementChild, huruf = Array.from(sapaan);
+  let n = 0, ketik;
+  const mulai = setTimeout(() => ketik = setInterval(() => {
+    isi.textContent = huruf.slice(0, ++n).join('');
+    if (n >= huruf.length) clearInterval(ketik);
+  }, 40), 800);
+  const tutup = () => {
+    clearTimeout(mulai); clearInterval(ketik); clearTimeout(habis); removeEventListener('hashchange', tutup);
+    bubble.style.opacity = 0; bubble.style.transform = 'translateY(10px)';
+    setTimeout(() => bubble.remove(), 400);
+  };
+  const habis = setTimeout(tutup, 10000);
+  addEventListener('hashchange', tutup);
   suggest($('#hero-search'));
   typing($('#hero-search input'));
   const old = savedHome();
