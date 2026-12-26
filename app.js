@@ -386,6 +386,22 @@ async function detail({ games }, slug, stale) {
     $('#pic').innerHTML = media([p.image_url, ...gameImages(g)], g.cat, g.name);
   };
   $('#fields').innerHTML = meta.fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" data-field type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.');
+  if (/bigo/i.test(g.name)) {
+    $('#fields').insertAdjacentHTML('beforeend', '<label for="f-host">ID Host (opsional)</label><input id="f-host" data-field type="text" maxlength="40"><small id="host-name" role="status"></small>');
+    const host = $('#f-host'), info = $('#host-name');
+    host.oninput = async () => {
+      const id = host.value.trim();
+      info.textContent = '';
+      host.setCustomValidity(id ? 'Sedang dicek' : '');
+      if (!id) return;
+      const { data, error } = await db.rpc('np_host_name', { p_id: id });
+      if (host.value.trim() !== id) return;
+      info.textContent = data || (error ? 'ID host belum bisa dicek.' : 'ID host tidak ditemukan.');
+      host.setCustomValidity(data ? '' : info.textContent);
+    };
+    host.value = new URLSearchParams(location.search).get('host') || '';
+    host.oninput();
+  }
   ready = true;
 }
 
