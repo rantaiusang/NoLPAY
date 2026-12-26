@@ -181,6 +181,11 @@ Deno.serve(async (req) => {
     } else if (action === "workspace") {
       out = await rpc("np_sku_workspace", { ...filters(b), p_limit: 50, p_offset: Math.max(0, Math.trunc(Number(b.offset) || 0)) });
       out.rows = await attachReasons(db, out.rows);
+    } else if (action === "referrals") {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(b.month)) throw new Error("Bulan tidak valid");
+      const r = await db.rpc("np_referral_report", { p_month: b.month });
+      if (r.error?.code === "PGRST202") throw new Error("Jalankan migrasi 20261226010000_np_referral_komisi.sql dulu.");
+      out = must(r);
     } else if (action === "package_search") {
       out = await rpc("np_package_search", { p_q: String(b.q ?? "").slice(0, 100) });
     } else if (action === "report" || action === "public_products") {
@@ -307,7 +312,7 @@ Deno.serve(async (req) => {
       out = await syncCatalog(db, b);
       if (out.done) await logMelo("melo_sync", "success", { total: out.total, lengkap: out.lengkap });
     } else throw new Error("Aksi tidak dikenal");
-    if (!["stats", "report", "public_products", "host_list", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "price_list", "price_detail", "notif_list", "notif_read", "package_search", "media", "classify", "logs"].includes(action) && out.done !== false)
+    if (!["stats", "report", "public_products", "host_list", "list", "check", "sku_summary", "sku_filters", "workspace", "meta_list", "price_list", "price_detail", "notif_list", "notif_read", "package_search", "referrals", "media", "classify", "logs"].includes(action) && out.done !== false)
       must(await db.from("np_admin_audit").insert({ admin_id: account.id, action, target_table: b.table ?? null, target_id: b.id ?? null, after_data: b.row ?? (action === "price" ? { selling_price: b.price, is_active: !!b.active } : action === "map" ? { package_id: b.package_id } : action === "bulk" ? { game_id: b.game_id, active: !!b.active } : null) }));
     return reply(out);
   } catch (e) {
