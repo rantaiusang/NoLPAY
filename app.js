@@ -492,7 +492,7 @@ function showInvoice(o) {
     </div>`;
   pop.querySelector('.inv-x').onclick = () => pop.close();
   pop.onclick = e => { if (e.target === pop) pop.close(); };
-  pop.onclose = () => setTimeout(() => pop.remove(), 250);
+  pop.onclose = () => setTimeout(() => pop.remove(), 400);
   view.append(pop);
   pop.showModal();
 }
