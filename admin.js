@@ -17,6 +17,7 @@ const MENU = [
   ['Katalog', 'game', [['np_games', 'Game & Produk'], ['classify', 'Kategori & Gambar'], ['public', 'Lihat Katalog Publik']]],
   ['Harga', 'tag', [['np_price_rules', 'Aturan Harga'], ['analysis', 'Analisis Kompetitor'], ['notif', 'Notifikasi Harga']]],
   ['Laporan', 'tag', [['purchases', 'Laporan Pembelian'], ['sales', 'Laporan Penjualan']]],
+  ['Referal', 'user', [['referral', 'Referal']]],
   ['Produk Publik', 'game', [['pubprod', 'Produk Publik']]],
   ['Registrasi Host', 'user', [['hosts', 'Registrasi Host']]],
   ['Pengaturan', 'user', [['np_suppliers', 'Supplier'], ['melo', 'Koneksi Melo'], ['logs', 'Log Aktivitas'], ['account', 'Akun Admin']]]
@@ -555,6 +556,7 @@ async function draw() {
   try {
     if (['purchases', 'sales', 'pubprod'].includes(tab)) return await reportPage(box, tab);
     if (tab === 'hosts') return await hostsPage(box);
+    if (tab === 'referral') return await referralPage(box);
     if (tab === 'analysis') {
       await analysisPage(box);
     } else if (tab === 'notif') {
@@ -771,6 +773,31 @@ async function logout() {
 
 let visit = 0;
 // halaman "work:ready" berarti Kelola SKU dengan filter status "ready"
+async function referralPage(box) {
+  const now = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 7); // bulan berjalan WIB
+  const nama = m => new Date(m + '-15').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+  box.innerHTML = `<div class="panel"><label>Bulan<input type="month" id="ref-month" value="${now}" max="${now}"></label></div><div id="ref-out"></div>`;
+  const input = box.querySelector('#ref-month'), out = box.querySelector('#ref-out');
+  let turn = 0;
+  const load = async () => {
+    const mine = ++turn, month = input.value || now;
+    out.innerHTML = '<div class="sk" role="status" aria-label="Memuat"></div>';
+    let r;
+    try { r = await call('referrals', { month }); }
+    catch (e) { if (mine === turn) out.innerHTML = empty(esc(e.message)); throw e; }
+    if (mine !== turn) return;
+    const sum = k => r.rows.reduce((t, x) => t + Number(x[k]), 0);
+    const line = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
+    out.innerHTML = `<div class="panel">${line('Komisi ' + nama(month), rp(sum('komisi')))}${line('Teman baru bulan ini', sum('baru'))}${line('Total teman diajak', sum('total'))}
+        <small>Komisi ${Math.round(r.rate * 100)}% dari keuntungan pesanan sukses.</small></div>
+      ${r.rows.map(x => `<details class="panel"><summary>${esc(x.username)}: ${rp(x.komisi)} (${x.total} teman)</summary>
+        <p>WhatsApp: ${esc(x.whatsapp)}</p>
+        ${x.daftar.map(t => line(`${esc(t.username)}<br><small>daftar ${nama(t.bulan)}, ${t.transaksi} transaksi</small>`, rp(t.komisi))).join('')}</details>`).join('') || empty('Belum ada referal.')}
+      <div class="panel"><h3>Riwayat per bulan</h3>${r.history.map(h => line(`${nama(h.bulan)}<br><small>${h.daftar} teman baru</small>`, rp(h.komisi))).join('') || '<p>Belum ada data.</p>'}</div>`;
+  };
+  input.onchange = () => run(load);
+  await load();
+}
 function go(key) {
   const [page, status = ''] = key.split(':');
   tab = page; if (page === 'work') Object.assign(W, { q: '', supplier: '', game: '', category: '', status, offset: 0 });
