@@ -1,12 +1,31 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/api/np-admin", "destination": "https://renfwkjadjokdsruwrgo.supabase.co/functions/v1/np-admin" }
+    {
+      "source": "/api/np-admin",
+      "destination": "https://renfwkjadjokdsruwrgo.supabase.co/functions/v1/np-admin"
+    }
   ],
   "headers": [
-    { "source": "/api/np-admin", "headers": [
-      { "key": "Cache-Control", "value": "no-store" },
-      { "key": "x-vercel-enable-rewrite-caching", "value": "0" }
-    ] }
+    {
+      "source": "/api/np-admin",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/:ref([A-Za-z0-9_]{4,20})",
+      "destination": "/?ref=:ref",
+      "permanent": false
+    }
   ]
 }
