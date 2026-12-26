@@ -243,6 +243,13 @@ function homeShell() {
     <form class="herosearch" id="hero-search" role="search"><input type="search" name="q" placeholder="Cari produk favoritmu..." aria-label="Cari produk"><button class="btn">Cari</button></form></section>
     <div id="home-data">${skeleton(4)}</div>`;
   $('#hero-search').onsubmit = search;
+  const jam = new Date().getHours();
+  const sapaan = jam < 4 ? '😴 Halo Juragan, waktunya tidur. Kalau masih melek, top up-nya kami temani.'
+    : jam < 11 ? '☀️ Halo Juragan, met pagi! Awali hari dengan top up, biar makin semangat.'
+    : jam < 15 ? '🌤️ Met siang, Juragan! Jangan lupa makan, top up-nya sambil santai.'
+    : jam < 18 ? '🌇 Met sore, Juragan! Waktunya rehat, mau main apa hari ini?'
+    : '🌙 Met malam, Juragan! Siap mabar atau nonton live?';
+  $('#hero-search').insertAdjacentHTML('beforebegin', `<p role="status"><strong>${sapaan}</strong></p>`);
   suggest($('#hero-search'));
   typing($('#hero-search input'));
   const old = savedHome();
