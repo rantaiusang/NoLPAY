@@ -624,7 +624,7 @@ async function draw() {
         $('#out').innerHTML = `<div class="card">${a === 'check' ? `Terhubung. Tier ${esc(r.tier.name)}, saldo ${rp(r.h2h_balance)}, akun ${r.is_sandbox_mode ? 'Sandbox' : 'Production'}` : a === 'sync' ? `${r.total} SKU disinkronkan (${r.baru} baru, ${r.harga_berubah} harga modal berubah)${r.lengkap ? '' : '. Katalog dari Melo tidak utuh, sinkronkan ulang.'}` : `Saldo ${rp(r.h2h_balance)}`}</div>`;
       }, b));
     } else {
-      box.innerHTML = `<div class="toolbar"><input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${tab === 'price' ? '<select id="ag" aria-label="Game atau operator"><option value="">Semua game / operator</option></select>' : ''}${FIELDS[tab] && tab !== 'np_suppliers' ? '<button class="btn" id="add">Tambah</button>' : ''}${tab === 'price' ? '<button class="chip" id="bulk">Aktivasi per game</button>' : ''}</div><div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
+      box.innerHTML = `<div class="toolbar"><input id="aq" type="search" placeholder="Cari lalu Enter" aria-label="Cari">${tab === 'price' ? '<select id="ag" aria-label="Game atau operator"><option value="">Semua game / operator</option></select>' : ''}${FIELDS[tab] ? '<button class="btn" id="add">Tambah</button>' : ''}${tab === 'price' ? '<button class="chip" id="bulk">Aktivasi per game</button>' : ''}</div><div id="rows"></div><p><button class="chip" id="more" hidden>Muat lagi</button></p>`;
       const isSku = mine === 'sku' || mine === 'price', size = isSku ? 50 : 200;
       let rows = [];
       const load = async more => {
@@ -632,7 +632,7 @@ async function draw() {
         rows = more ? rows.concat(page) : page;
         $('#more').hidden = page.length < size;
         $('#rows').innerHTML = rows.map((r, i) => {
-          if (!isSku) return `<div class="card row">${mine === 'np_games' ? `<span class="thumb">${media([r.logo_url, r.banner_url], null)}</span>` : ''}<span class="item">${mine === 'np_game_categories' ? catIcon(r) : ''}<span>${esc(r.name)} ${r.is_active ? badge('g', 'Aktif') : badge('n', 'Nonaktif')}${mine === 'np_price_rules' ? `<br><small>${SOURCE[r.applies_to]}: ${r.margin_percent}% + ${rp(r.fixed_margin)}, minimal ${rp(r.min_margin)}</small>` : ''}</span></span><button class="chip" data-i="${i}" data-a="edit">Edit</button>${mine === 'np_price_rules' ? ` <button class="chip" data-i="${i}" data-a="rule_delete" style="color:#b42318">Hapus</button>` : ''}</div>`;
+          if (!isSku) return `<div class="card row">${mine === 'np_games' ? `<span class="thumb">${media([r.logo_url, r.banner_url], null)}</span>` : ''}<span class="item">${mine === 'np_game_categories' ? catIcon(r) : ''}<span>${esc(r.name)} ${r.is_active ? badge('g', 'Aktif') : badge('n', 'Nonaktif')}${mine === 'np_price_rules' ? `<br><small>${SOURCE[r.applies_to]}: ${r.margin_percent}% + ${rp(r.fixed_margin)}, minimal ${rp(r.min_margin)}</small>` : ''}</span></span><button class="chip" data-i="${i}" data-a="edit">Edit</button>${mine === 'np_suppliers' ? ` <button class="chip" data-i="${i}" data-a="supplier_delete">Hapus</button>` : ''}${mine === 'np_price_rules' ? ` <button class="chip" data-i="${i}" data-a="rule_delete" style="color:#b42318">Hapus</button>` : ''}</div>`;
           const cost = +r.supplier_cost, price = r.effective_price == null ? null : +r.effective_price;
           const synced = r.last_synced_at ? new Date(r.last_synced_at).toLocaleString('id-ID') : 'belum pernah';
           return `<div class="card row"><span>${esc(r.game_name_raw)}: ${esc(r.supplier_product_name)}<br><small>${esc(r.supplier_sku)}, ${esc(r.supplier_name)}${r.supplier_active ? '' : ' (supplier nonaktif)'}, ${esc(r.supplier_status)}, sinkron ${synced}<br>Modal ${rp(cost)}${price == null ? ', belum ada harga' : `, jual ${rp(price)} (${SOURCE[r.price_source]}), margin ${rp(price - cost)} (${r.margin_percent ?? 0}%)`}${price != null && price < cost ? ' <b>Peringatan: di bawah modal</b>' : ''}<br>${r.publishable && !r.reasons?.length ? 'Tampil di katalog' : `Tidak tampil${r.reasons?.length ? ` (${esc(r.reasons.join(', '))})` : ''}`}${r.is_active ? ', SKU aktif' : ', SKU nonaktif'}. ${r.package_id ? 'Dipetakan: ' + esc(r.package_name) : 'Belum dipetakan'}</small></span>
@@ -641,6 +641,10 @@ async function draw() {
         $('#rows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => run(async () => {
           const r = rows[b.dataset.i], a = b.dataset.a;
           if (a === 'edit') return modal('Edit', FIELDS[mine].split(' '), mine === 'np_price_rules' ? { ...r, target: `${r.applies_to}:${r.target_id ?? ''}` } : r, row => call('save', { table: mine, id: r.id, row }));
+          if (a === 'supplier_delete') {
+            if (!await ask(`Hapus supplier "${r.name}"?`)) return;
+            await call('supplier_delete', { id: r.id }); toast('Supplier dihapus'); await load(); return;
+          }
           if (a === 'rule_delete') {
             if (!(await ask(`Hapus aturan "${r.name}"? SKU yang mengikuti aturan ini bisa berubah harga atau tidak punya harga jual.`))) return;
             await call('rule_delete', { id: r.id }); toast('Aturan dihapus'); await load(); return;
