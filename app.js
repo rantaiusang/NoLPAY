@@ -462,7 +462,7 @@ async function detail({ games }, slug, stale) {
         <h2>Pilih nominal</h2><div class="pack-panel" id="packs">${skeleton(4)}</div>
         <style>#order,#order::backdrop{transition:none}.pack{touch-action:manipulation}</style>
         <dialog id="order" aria-labelledby="order-title" style="width:min(92vw,440px);max-height:88vh;overflow:auto;box-sizing:border-box;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--text);box-shadow:0 20px 50px rgba(0,0,0,.35)">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 id="order-title" style="margin:0">Data tujuan</h2><button type="button" id="order-x" aria-label="Tutup dan ganti nominal" style="flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer">×</button></div>
+          <div id="order-head"><span class="grip" aria-hidden="true"></span><h2 id="order-title" style="margin:0">Data tujuan</h2><button type="button" id="order-x" aria-label="Tutup dan ganti nominal" style="flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer">×</button></div>
           <div class="card total"><p id="sum">Belum ada nominal dipilih.</p></div>
           <div id="fields">${skeleton(2)}</div>
           <p style="margin:28px 0 14px"><button class="btn" id="review" style="width:100%">Cek ringkasan</button></p><div id="check" role="status"></div>
@@ -522,7 +522,39 @@ async function detail({ games }, slug, stale) {
     const list = inputs(), next = list[list.indexOf(e.target) + 1];
     if (next) next.focus(); else $('#review').click();
   });
-  $('#review').addEventListener('click', () => $('#check .card')?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
+  // cek ringkasan: keyboard turun dulu, kartu muncul lembut, baru kotak bergulir ke bawah
+  const tenang = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('#review').addEventListener('click', () => {
+    const box = $('#order'), card = $('#check .card');
+    if (!card) return;
+    clearTimeout(jeda);
+    document.activeElement?.blur();
+    if (tenang) return card.scrollIntoView({ block: 'end' });
+    card.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: 180, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' });
+    setTimeout(() => box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }), 260);
+  });
+  // tarik bagian atas kotak ke bawah untuk menutup; isian tetap tersimpan
+  const box = $('#order'), head = $('#order-head');
+  let mulai = null, geser = 0;
+  head.onpointerdown = e => {
+    if (e.target.closest('button')) return;
+    mulai = e.clientY; geser = 0;
+    head.setPointerCapture(e.pointerId);
+  };
+  head.onpointermove = e => {
+    if (mulai === null) return;
+    geser = Math.max(0, e.clientY - mulai);
+    box.style.translate = `0 ${geser}px`;
+  };
+  head.onpointerup = head.onpointercancel = e => {
+    if (mulai === null) return;
+    mulai = null;
+    const tutup = e.type === 'pointerup' && geser > 90;
+    const dari = box.style.translate || '0 0';
+    box.style.translate = '';
+    const gerak = box.animate([{ translate: dari }, { translate: tutup ? '0 100vh' : '0 0' }], { duration: tenang ? 0 : 260, easing: 'ease-out', fill: 'forwards' });
+    gerak.onfinish = () => { if (tutup) box.close(); gerak.cancel(); };
+  };
   $('#fields').innerHTML = meta.fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" data-field type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.');
   if (/bigo/i.test(g.name)) {
     $('#fields').insertAdjacentHTML('beforeend', '<label for="f-host">ID Host (opsional)</label><input id="f-host" data-field type="text" maxlength="40"><small id="host-name" role="status"></small>');
