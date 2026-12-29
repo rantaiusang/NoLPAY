@@ -689,6 +689,25 @@ function account() {
   }));
   const p1 = $('#reg-pass'), p2 = $('#reg-pass2');
   p1.oninput = p2.oninput = () => p2.setCustomValidity(p2.value && p2.value !== p1.value ? 'Password tidak sama' : '');
+  // Enter / tombol "Berikutnya" di keyboard HP pindah ke kolom selanjutnya
+  view.querySelectorAll('.auth').forEach(f => {
+    const inputs = [...f.querySelectorAll('input')];
+    inputs.forEach((input, i) => {
+      const next = inputs[i + 1];
+      input.enterKeyHint = next ? 'next' : 'done';
+      input.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        if (!input.checkValidity()) return input.reportValidity();
+        if (next) next.focus();
+        else f.requestSubmit();
+      });
+    });
+  });
+  // password sudah cocok: langsung siap tekan tombol Register
+  p2.addEventListener('input', () => {
+    if (p1.validity.valid && p2.value === p1.value) $('#reg button.btn').focus();
+  });
   view.querySelectorAll('.auth').forEach(f => f.onsubmit = async e => {
     e.preventDefault();
     const note = f.querySelector('.auth-note'), btn = f.querySelector('button.btn');
