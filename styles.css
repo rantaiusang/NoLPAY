@@ -535,3 +535,16 @@ html:has(dialog[open]){overflow:hidden}
 #order-head{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:12px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 #order-head .grip{position:absolute;top:-6px;left:50%;width:44px;height:5px;margin-left:-22px;border-radius:99px;background:#c5ced4}
 #check>.card{animation:none}
+
+/* Dashboard member */
+.member{margin-top:16px}
+.member:empty{display:none}
+.m-hero{background:var(--navy);border-radius:var(--radius);padding:24px;display:grid;gap:4px;box-shadow:var(--lift);border:1px solid #21c6b755}
+.m-hero span{color:#b9d3d6;font-size:.85rem}
+.m-hero strong{color:#5fdccb;font-size:clamp(2rem,10vw,2.8rem);line-height:1.15;font-variant-numeric:tabular-nums}
+.m-list{list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-top:12px;padding:0 16px}
+.m-list li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.m-list li:last-child{border:0}
+.m-list b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.m-list small{display:block;color:var(--muted)}
+.m-orders{display:block;margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--soft);color:var(--ink)}
