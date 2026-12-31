@@ -13,6 +13,13 @@
     root.querySelector('.profile-link').before(box);
     let turn = 0;
 
+    const ofcBox = async mine => {
+      const { data: o, error } = await db.rpc('np_ofc_dashboard');
+      if (error) return console.error(error);
+      if (!o || mine !== turn) return;
+      box.insertAdjacentHTML('afterbegin', `<h2>Dashboard OFC ${esc(o.ofc)}</h2><ul class="m-list">${o.hosts.map(h => row(esc(h.name), esc(h.id))).join('') || row('Belum ada host', '')}</ul>`);
+    };
+
     const draw = async () => {
       const mine = ++turn;
       const { data: { session } } = await db.auth.getSession();
@@ -32,7 +39,7 @@
           (ref.error ? '<button type="button" class="btn">Coba lagi</button>' : '');
         const retry = box.querySelector('button');
         if (retry) retry.onclick = draw;
-        return;
+        return ofcBox(mine);
       }
       box.innerHTML = `<div class="m-hero"><span>Komisi ${bulan(d.riwayat[0].bulan)}</span><strong>${rp(d.komisi)}</strong>
           <span>${Math.round(d.rate * 100)}% dari keuntungan pesanan sukses teman</span></div>
@@ -41,6 +48,7 @@
           ? `<ul class="m-list">${d.teman.map(t => row(`${esc(t.nama)}<small>${Number(t.transaksi)} transaksi</small>`, rp(t.komisi))).join('')}</ul>`
           : '<p>Belum ada teman. Bagikan link referal Anda di bawah.</p>'}
         <h2>Komisi 6 bulan</h2><ul class="m-list">${d.riwayat.map(h => row(bulan(h.bulan), rp(h.komisi))).join('')}</ul>`;
+      await ofcBox(mine);
     };
 
     const { data: { subscription } } = db.auth.onAuthStateChange(() => {
