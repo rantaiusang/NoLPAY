@@ -681,7 +681,7 @@ function account() {
   const field = (id, label, type, attrs = '') => `<label for="${id}">${label}</label><input id="${id}" name="${id}" type="${type}" required ${attrs}>`;
   view.innerHTML = `<div class="account"><h1 class="title">Akun</h1>
     <div class="auth-tabs" role="group" aria-label="Pilih formulir"><button type="button" data-tab="reg" aria-pressed="true">Daftar</button><button type="button" data-tab="log" aria-pressed="false">Masuk</button></div>
-    <form class="auth" id="reg"><h2>Register Member</h2>
+    <form class="auth" id="reg"><h2>Register Member</h2><p>Gratis. Setelah daftar, Anda mendapat link referral dengan komisi 20% dari keuntungan pesanan sukses teman.</p>
       ${field('reg-user', 'Username', 'text', 'autocomplete="username" minlength="4" maxlength="20" pattern="[A-Za-z0-9_]+" title="Huruf, angka, atau garis bawah"')}
       ${field('reg-wa', 'No. WhatsApp', 'tel', 'autocomplete="tel" inputmode="numeric" placeholder="08xxxxxxxxxx" pattern="(08|628)[0-9]{7,12}" title="Awali dengan 08 atau 628"')}
       ${field('reg-pass', 'Password', 'password', 'autocomplete="new-password" minlength="8"')}
