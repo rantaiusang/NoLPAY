@@ -20,7 +20,7 @@
       if (!session) return box.replaceChildren();
       box.innerHTML = '<p>Memuat dashboard...</p>';
       const [orders, ref] = await Promise.all([
-        db.from('np_orders').select('order_code', { count: 'exact', head: true }).eq('user_id', session.user.id),
+        db.from('np_orders').select('id', { count: 'exact', head: true }).eq('user_id', session.user.id),
         db.rpc('np_member_dashboard'),
       ]);
       if (mine !== turn) return;
