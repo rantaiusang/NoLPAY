@@ -265,7 +265,7 @@ const SAPAAN = {
   ],
   siang: [ // 11.00 - 14.59
     'Udah makan belum, Juragan? 🍛',
-    'Cuaca oanas banget ga sih? 🥵',
+    'Cuaca panas banget ga sih? 🥵',
     'Rehat bentar lah, Juragan 😌',
     'Es teh dulu biar adem 🧋',
     'Ngantuk ya? Mabar aja yuk 🎮',
