@@ -485,9 +485,11 @@ async function workspace(box) {
   await refresh();
 }
 
-async function reportPage(box, kind, to = new Date().toLocaleDateString('sv-SE'), from = to.slice(0, 8) + '01') {
+async function reportPage(box, kind, to = new Date().toLocaleDateString('sv-SE'), from = new Date(Date.now() - 90 * 864e5).toLocaleDateString('sv-SE')) {
   const stock = kind === 'pubprod';
-  const rows = await call(stock ? 'public_products' : 'report', stock ? {} : { from, to });
+  let rows;
+  try { rows = await call(stock ? 'public_products' : 'report', stock ? {} : { from, to }); }
+  catch (e) { if (box.isConnected) box.innerHTML = `<p><strong>Laporan gagal dimuat:</strong> ${esc(e.message)}</p>`; throw e; }
   if (!box.isConnected) return;
   const rp = v => v == null ? '-' : 'Rp' + Number(v).toLocaleString('id-ID');
   const hasil = d => d == null ? 'Modal belum ada' : d > 0 ? `Untung ${rp(d)}` : d < 0 ? `Rugi ${rp(-d)}` : 'Impas';
@@ -513,7 +515,7 @@ async function reportPage(box, kind, to = new Date().toLocaleDateString('sv-SE')
     <p><strong>${total}</strong></p>
     ${list.length > known.length ? `<p>${list.length - known.length} baris tanpa harga beli tidak ikut dihitung untung rugi.</p>` : ''}
     <div style="overflow-x:auto"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${
-      list.map(r => `<tr>${cells(r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}">Belum ada data.</td></tr>`}</tbody></table></div>`;
+      list.map(r => `<tr>${cells(r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}">Belum ada data${stock ? '' : ' pada rentang tanggal ini'}.</td></tr>`}</tbody></table></div>`;
   const a = box.querySelector('[data-from]'), z = box.querySelector('[data-to]');
   if (a) a.onchange = z.onchange = () => a.value && z.value && run(() => reportPage(box, kind, z.value, a.value));
 }
@@ -566,7 +568,7 @@ async function draw() {
     } else if (tab === 'work') {
       await workspace(box);
     } else if (tab === 'stats') {
-      const [{ last, ...s }, sku] = await Promise.all([call('stats'), call('sku_summary').catch(() => null)]); if (!box.isConnected) return;
+      const { last, sku = null, ...s } = await call('stats'); if (!box.isConnected) return;
       // [kunci data, label, halaman tujuan, warna bila lebih dari nol]
       const card = ([v, label, go, tone]) => v === undefined ? '' : `<button class="stat ${v ? tone : 'n'}" data-go="${go}"><span>${label}</span><strong>${num(v)}</strong></button>`;
       const group = (title, list) => `<h3 class="group">${title}</h3><div class="stats">${list.map(card).join('')}</div>`;
