@@ -549,11 +549,12 @@ async function hostsPage(box) {
       <label>ID Host<input name="id" maxlength="40" required></label>
       <label>Nama Host<input name="name" maxlength="80" required></label>
       <label>Nama OFC<input name="ofc" list="ofc-list" maxlength="80" required></label>
+      <label>Username akun OFC (opsional)<input name="akun" maxlength="20"></label>
       <datalist id="ofc-list">${ofc.map(o => `<option value="${esc(o.name)}">`).join('')}</datalist>
       <p><button class="btn">Simpan</button> <button type="button" class="chip" data-batal>Batal</button></p>
     </form>
     <div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Host</th><th>OFC</th><th></th></tr></thead><tbody>${
-      hosts.map((h, i) => `<tr><td>${esc(h.id)}</td><td>${esc(h.name)}</td><td>${esc(h.np_ofc.name)}</td><td><button class="chip" data-edit="${i}">Ubah</button></td></tr>`).join('')
+      hosts.map((h, i) => `<tr><td>${esc(h.id)}</td><td>${esc(h.name)}</td><td>${esc(h.np_ofc.name)}${h.np_ofc.username ? `<br><small>@${esc(h.np_ofc.username)}</small>` : ''}</td><td><button class="chip" data-edit="${i}">Ubah</button></td></tr>`).join('')
       || '<tr><td colspan="4">Belum ada host.</td></tr>'}</tbody></table></div>`;
   const form = box.querySelector('form');
   let edit = false;
@@ -561,7 +562,7 @@ async function hostsPage(box) {
     const h = hosts[b.dataset.edit];
     edit = true;
     form.elements.id.value = h.id; form.elements.id.readOnly = true;
-    form.elements.name.value = h.name; form.elements.ofc.value = h.np_ofc.name;
+    form.elements.name.value = h.name; form.elements.ofc.value = h.np_ofc.name; form.elements.akun.value = h.np_ofc.username || '';
     form.scrollIntoView();
   });
   box.querySelector('[data-batal]').onclick = () => draw();
