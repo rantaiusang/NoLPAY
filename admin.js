@@ -597,14 +597,16 @@ async function draw() {
         if (v.password !== v.confirm) throw new Error('Ulangan kata sandi tidak sama');
         await call('password', { current: v.current, password: v.password }); f.reset(); toast('Kata sandi diganti. Sesi lain sudah dikeluarkan.'); }, e.submitter); };
     } else if (tab === 'public') {
-      const [data, g] = await Promise.all([publicRows(), listAll('np_games')]);
+      const [data, g, harga] = await Promise.all([publicRows(), listAll('np_games'), call('public_products').catch(e => { toast('Harga beli belum bisa dimuat: ' + e.message, true); return []; })]);
       if (!box.isConnected) return;
       const byId = new Map(g.map(x => [x.id, x]));
+      const modal = new Map(harga.map(x => [x.package_id, x.cost]));
+      const untung = (jual, beli) => beli == null ? '' : `<small>${jual - beli < 0 ? 'Rugi' : 'Untung'} ${rp(Math.abs(jual - beli))}</small>`;
       let shown = 0;
       box.innerHTML = `<p>${data.length} nominal dibaca halaman publik.</p><div class="grid products pub" id="pub"></div><p><button class="chip" id="pubmore">Muat lagi</button></p>`;
       const more = () => {
         $('#pub').insertAdjacentHTML('beforeend', data.slice(shown, shown += 40).map(r => { const game = byId.get(r.game_id);
-          return `<div class="card">${media([r.image_url, game?.logo_url, game?.banner_url], null)}<strong>${esc(game?.name ?? '?')}</strong><small>${esc(r.package_name)}</small><div class="price">${rp(r.selling_price)}</div></div>`; }).join(''));
+          return `<div class="card">${media([r.image_url, game?.logo_url, game?.banner_url], null)}<strong>${esc(game?.name ?? '?')}</strong><small>${esc(r.package_name)}</small><small>Harga beli: ${modal.get(r.package_id) == null ? 'belum ada' : rp(modal.get(r.package_id))}</small><div class="price">Jual: ${rp(r.selling_price)}</div>${untung(r.selling_price, modal.get(r.package_id))}</div>`; }).join(''));
         $('#pubmore').hidden = shown >= data.length;
       };
       $('#pubmore').onclick = more; more();
