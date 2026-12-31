@@ -485,6 +485,20 @@ async function workspace(box) {
   await refresh();
 }
 
+// pencarian pintar: urutan kata bebas, singkatan (ml, ff), angka tanpa titik, salah ketik 1 huruf
+function cocok(teks, cari) {
+  const rapi = t => String(t).toLowerCase().replace(/(\d)[.,](?=\d{3})/g, '$1').match(/[a-z]+|\d+/g) || [];
+  const kata = rapi(teks), singkat = kata.filter(k => !/\d/.test(k)).map(k => k[0]).join('');
+  const mirip = (a, b) => {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+  };
+  return rapi(cari).every(q => kata.join('').includes(q) || (q.length > 1 && singkat.includes(q)) || (q.length > 3 && !/\d/.test(q) && kata.some(k => mirip(q, k))));
+}
+const kolomCari = '<input type="search" data-cari placeholder="Cari: ml 86, free fire, diamond" aria-label="Cari produk" style="width:100%;padding:12px 14px;margin:12px 0;border:1px solid var(--line);border-radius:12px;font:inherit">';
+
 async function reportPage(box, kind, to = new Date().toLocaleDateString('sv-SE'), from = new Date(Date.now() - 90 * 864e5).toLocaleDateString('sv-SE')) {
   const stock = kind === 'pubprod';
   let rows;
@@ -517,6 +531,14 @@ async function reportPage(box, kind, to = new Date().toLocaleDateString('sv-SE')
     ${list.map(r => { const c = cells(r), skip = head.indexOf('Game');
       return `<div class="card" style="margin-top:12px;padding:14px"><strong>${c[skip]}</strong><br>${c[skip + 1]}${head.map((h, n) => n === skip || n === skip + 1 ? '' : `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:6px"><span>${h}</span><b>${c[n]}</b></div>`).join('')}</div>`;
     }).join('') || `<p>Belum ada data${stock ? '' : ' pada rentang tanggal ini'}.</p>`}`;
+  box.querySelector('p').insertAdjacentHTML('beforebegin', kolomCari + '<p data-hasil role="status"></p>');
+  const kartu = [...box.querySelectorAll('.card')];
+  box.querySelector('[data-cari]').oninput = e => {
+    const q = e.target.value.trim();
+    let n = 0;
+    kartu.forEach(k => { k.hidden = !cocok(k.textContent.split('Harga')[0], q); if (!k.hidden) n++; });
+    box.querySelector('[data-hasil]').textContent = q ? `${n} hasil ditemukan` : '';
+  };
   const a = box.querySelector('[data-from]'), z = box.querySelector('[data-to]');
   if (a) a.onchange = z.onchange = () => a.value && z.value && run(() => reportPage(box, kind, z.value, a.value));
 }
@@ -603,14 +625,18 @@ async function draw() {
       const byId = new Map(g.map(x => [x.id, x]));
       const modal = new Map(harga.map(x => [x.package_id, x.cost]));
       const untung = (jual, beli) => beli == null ? '' : `<small>${jual - beli < 0 ? 'Rugi' : 'Untung'} ${rp(Math.abs(jual - beli))}</small>`;
-      let shown = 0;
-      box.innerHTML = `<p>${data.length} nominal dibaca halaman publik.</p><div class="grid products pub" id="pub"></div><p><button class="chip" id="pubmore">Muat lagi</button></p>`;
+      let shown = 0, tampil = data;
+      box.innerHTML = `<p>${data.length} nominal dibaca halaman publik.</p>${kolomCari}<div class="grid products pub" id="pub"></div><p><button class="chip" id="pubmore">Muat lagi</button></p>`;
       const more = () => {
-        $('#pub').insertAdjacentHTML('beforeend', data.slice(shown, shown += 40).map(r => { const game = byId.get(r.game_id);
+        $('#pub').insertAdjacentHTML('beforeend', tampil.slice(shown, shown += 40).map(r => { const game = byId.get(r.game_id);
           return `<div class="card">${media([r.image_url, game?.logo_url, game?.banner_url], null)}<strong>${esc(game?.name ?? '?')}</strong><small>${esc(r.package_name)}</small><small>Harga beli: ${modal.get(r.package_id) == null ? 'belum ada' : rp(modal.get(r.package_id))}</small><div class="price">Jual: ${rp(r.selling_price)}</div>${untung(r.selling_price, modal.get(r.package_id))}</div>`; }).join(''));
-        $('#pubmore').hidden = shown >= data.length;
+        $('#pubmore').hidden = shown >= tampil.length;
       };
       $('#pubmore').onclick = more; more();
+      box.querySelector('[data-cari]').oninput = e => {
+        tampil = data.filter(r => cocok(`${byId.get(r.game_id)?.name ?? ''} ${r.package_name}`, e.target.value));
+        shown = 0; $('#pub').innerHTML = tampil.length ? '' : '<p>Produk tidak ditemukan.</p>'; more();
+      };
       if (!data.length) { $('#pub').className = ''; $('#pub').innerHTML = guide('Katalog publik masih kosong', 'Nominal tampil setelah SKU dipetakan, punya harga valid, diaktifkan, dan dipublikasikan.', [['Buka Pemetaan Produk', 'work']]); }
     } else if (tab === 'classify') {
       await classify(box);
