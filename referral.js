@@ -43,7 +43,7 @@
       box.hidden = !user;
       if (!user) return;
       const link = `${location.origin}/${user}`;
-      box.innerHTML = `<h2>Link referal</h2><p>Bagikan link ini ke teman.</p>
+      box.innerHTML = `<h2>Link referal</h2><p>Ajak teman daftar lewat link ini. Anda dapat komisi 20% dari keuntungan setiap pesanan sukses mereka.</p>
         <input readonly aria-label="Link referal">
         <button type="button" class="btn" style="width:100%;margin-top:10px">Salin link</button>
         <p role="status"></p>`;
