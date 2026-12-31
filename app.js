@@ -557,7 +557,7 @@ async function detail({ games }, slug, stale) {
   };
   $('#fields').innerHTML = meta.fields.map(f => `<label for="f-${esc(f.field_key)}">${esc(f.label)}</label><input id="f-${esc(f.field_key)}" data-field type="text" ${f.field_type==='number'?'inputmode="numeric"':''} placeholder="${esc(f.placeholder)}" ${f.is_required?'required':''}>`).join('') || empty('Kolom ID belum diatur.');
   if (/bigo/i.test(g.name)) {
-    $('#fields').insertAdjacentHTML('beforeend', '<label for="f-host">ID Host (opsional)</label><input id="f-host" data-field type="text" maxlength="40"><small id="host-name" role="status"></small>');
+    $('#fields').insertAdjacentHTML('beforeend', '<label for="f-host">ID Host (opsional)</label><input id="f-host" data-field type="text" maxlength="40"><small id="host-name" role="status"></small><div class="card" style="margin:12px 0;padding:14px;background:var(--soft)"><strong>Diajak OFC Anda?</strong><p>Daftar lewat link referral dari OFC sebelum membuat akun. Sudah punya akun? Ambil link Anda dan ajak teman: komisi 20% dari keuntungan pesanan sukses mereka.</p><a class="btn" href="#/akun" style="display:block;text-align:center;margin-top:10px">Daftar atau ambil link referral</a></div>');
     const host = $('#f-host'), info = $('#host-name');
     host.oninput = async () => {
       const id = host.value.trim();
