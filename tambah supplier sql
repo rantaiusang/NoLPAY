@@ -1,1 +1,0 @@
-grant delete on public.np_suppliers to service_role;
