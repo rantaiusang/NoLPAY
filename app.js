@@ -683,7 +683,7 @@ function account() {
     <div class="auth-tabs" role="group" aria-label="Pilih formulir"><button type="button" data-tab="reg" aria-pressed="true">Daftar</button><button type="button" data-tab="log" aria-pressed="false">Masuk</button></div>
     <form class="auth" id="reg"><h2>Register Member</h2><p>Gratis. Setelah daftar, Anda mendapat link referral dengan komisi 20% dari keuntungan pesanan sukses teman.</p>
       ${field('reg-user', 'Username', 'text', 'autocomplete="username" minlength="4" maxlength="20" pattern="[A-Za-z0-9_]+" title="Huruf, angka, atau garis bawah"')}
-      ${field('reg-wa', 'No. WhatsApp', 'tel', 'autocomplete="tel" inputmode="numeric" placeholder="08xxxxxxxxxx" pattern="(08|628)[0-9]{7,12}" title="Awali dengan 08 atau 628"')}
+      ${field('reg-wa', 'No. WhatsApp', 'tel', 'autocomplete="tel" inputmode="numeric" placeholder="08xxxxxxxxxx" pattern="(\\+?62|0)8[0-9]{7,11}" title="Awali dengan 08, 628, atau +628, tanpa spasi"')}
       ${field('reg-pass', 'Password', 'password', 'autocomplete="new-password" minlength="8"')}
       ${field('reg-pass2', 'Ulangi Password', 'password', 'autocomplete="new-password"')}
       <button class="btn">Register Akun</button><p class="auth-note" role="status"></p></form>
@@ -736,7 +736,7 @@ function account() {
         : await db.auth.signInWithPassword({ email, password });
       if (error) {
         console.error(error);
-        note.textContent = isReg ? 'Pendaftaran gagal. Coba username lain.' : 'Username atau password salah.';
+        note.textContent = isReg ? 'Pendaftaran gagal. Username atau nomor WhatsApp mungkin sudah terdaftar.' : 'Username atau password salah.';
       } else if (!data.session) {
         note.textContent = 'Akun dibuat, tetapi belum bisa masuk. Matikan Confirm email di Supabase.';
       } else {
