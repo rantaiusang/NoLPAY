@@ -680,9 +680,10 @@ function account() {
       ${field('log-user', 'Username', 'text', 'autocomplete="username"')}
       ${field('log-pass', 'Password', 'password', 'autocomplete="current-password"')}
       <button class="btn">Login</button><p class="auth-note" role="status"></p></form>
-    <a class="profile-link" href="#/akun/profil">Lihat contoh profil</a></div>`;
+    <a class="profile-link" href="#/akun/profil">Lihat level member</a></div>`;
   const tabs = [...view.querySelectorAll('[data-tab]')];
   window.npPiMount?.(view.querySelector('.account'), db);
+  window.npMemberMount?.(view.querySelector('.account'), db);
   window.npRefMount?.(view.querySelector('.account'), db);
   tabs.forEach(t => t.onclick = () => tabs.forEach(x => {
     x.setAttribute('aria-pressed', x === t); $('#' + x.dataset.tab).hidden = x !== t;
@@ -739,12 +740,12 @@ function account() {
   });
 }
 
-// lencana level member. Masih contoh: level asli nanti ditentukan server dari transaksi sukses.
+// level member belum aktif; nanti ditentukan server dari transaksi sukses
 const LEVELS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
 const levelBadge = level => `<span class="lvl ${level.toLowerCase()}">★ ${level}</span>`;
 function profile() {
   view.innerHTML = `<div class="account"><h1 class="title">Profil</h1>
-    <div class="auth profile"><p>Contoh tampilan</p><h2>Member NOL PAY</h2>${levelBadge('Silver')}</div>
+    <div class="auth profile"><h2>Member NOL PAY</h2><p>Level belum aktif. Level akan dihitung dari transaksi sukses.</p></div>
     <h2>Level member</h2><div class="levels">${LEVELS.map(levelBadge).join('')}</div></div>`;
 }
 
