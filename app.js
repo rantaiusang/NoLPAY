@@ -652,11 +652,22 @@ async function transactions(stale) {
   try {
     const { data: { session } } = await db.auth.getSession();
     if (stale() || !session) return;
-    const { data, error } = await db.from('np_orders')
-      .select('order_code,game_name,package_name,target,amount,status,created_at')
+    const { data: rows, error } = await db.from('np_orders')
+      .select('order_number,player_id,server_id,total_amount,payment_status,topup_status,created_at,np_order_items(product_name_snapshot,package_name_snapshot)')
       .eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(50);
     if (stale()) return;
     if (error) throw error;
+    const data = rows.map(o => {
+      const item = o.np_order_items?.[0] || {}, t = String(o.topup_status || '').toLowerCase(), p = String(o.payment_status || '').toLowerCase();
+      const status = ['success', 'successful', 'completed'].includes(t) ? 'success'
+        : [p, t].includes('refunded') ? 'refunded' : [p, t].includes('failed') ? 'failed'
+        : t === 'processing' ? 'processing' : ['paid', 'success'].includes(p) ? 'paid' : 'pending';
+      const target = {};
+      if (o.player_id) target['ID pemain'] = o.player_id;
+      if (o.server_id) target.Server = o.server_id;
+      return { order_code: o.order_number, game_name: item.product_name_snapshot, package_name: item.package_name_snapshot,
+        target, amount: o.total_amount, status, created_at: o.created_at };
+    });
     history.innerHTML = `<h2>Riwayat saya</h2>${data.length ? keep(data) : empty('Belum ada transaksi.')}`;
   } catch (err) {
     console.error(err);
