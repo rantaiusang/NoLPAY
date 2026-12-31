@@ -514,8 +514,9 @@ async function reportPage(box, kind, to = new Date().toLocaleDateString('sv-SE')
   box.innerHTML = `${stock ? '' : `<label>Dari tanggal <input type="date" data-from value="${from}"></label> <label>Sampai tanggal <input type="date" data-to value="${to}"></label>`}
     <p><strong>${total}</strong></p>
     ${list.length > known.length ? `<p>${list.length - known.length} baris tanpa harga beli tidak ikut dihitung untung rugi.</p>` : ''}
-    <div style="overflow-x:auto"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${
-      list.map(r => `<tr>${cells(r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}">Belum ada data${stock ? '' : ' pada rentang tanggal ini'}.</td></tr>`}</tbody></table></div>`;
+    ${list.map(r => { const c = cells(r), skip = head.indexOf('Game');
+      return `<div class="card" style="margin-top:12px;padding:14px"><strong>${c[skip]}</strong><br>${c[skip + 1]}${head.map((h, n) => n === skip || n === skip + 1 ? '' : `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:6px"><span>${h}</span><b>${c[n]}</b></div>`).join('')}</div>`;
+    }).join('') || `<p>Belum ada data${stock ? '' : ' pada rentang tanggal ini'}.</p>`}`;
   const a = box.querySelector('[data-from]'), z = box.querySelector('[data-to]');
   if (a) a.onchange = z.onchange = () => a.value && z.value && run(() => reportPage(box, kind, z.value, a.value));
 }
