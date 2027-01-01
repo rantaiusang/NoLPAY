@@ -87,6 +87,38 @@ async function register(username: string, whatsapp: string, password: string, re
   return { ok: true, message: "Pendaftaran berhasil. Anda sudah masuk.", session };
 }
 
+// ---- pertanyaan pemulihan ----
+const QUESTIONS = ["ibu", "makanan"];
+const cleanAnswer = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 60);
+const GAGAL = "Data tidak cocok, atau percobaan terkunci. Hubungi admin bila perlu.";
+
+async function hashAnswer(answer: string, salt: string) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(answer), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100_000 }, key, 256);
+  return [...new Uint8Array(bits)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function saveRecovery(userId: string, question: string, answer: string) {
+  const salt = crypto.randomUUID();
+  must(await db.from("np_member_recovery").upsert({ user_id: userId, question, salt,
+    answer_hash: await hashAnswer(answer, salt), fails: 0, locked_until: null, updated_at: new Date().toISOString() }));
+}
+
+const userId = async (username: string) =>
+  must(await db.from("np_member_logins").select("user_id").eq("username", username).maybeSingle())?.user_id;
+
+async function resetPassword(username: string, question: string, answer: string, password: string) {
+  const id = await userId(username);
+  if (!id) return { message: GAGAL };
+  const row = must(await db.rpc("np_recovery_take", { p_user: id }))?.[0];
+  if (!row || row.question !== question || row.answer_hash !== await hashAnswer(answer, row.salt)) return { message: GAGAL };
+  must(await db.auth.admin.updateUserById(id, { password }));
+  must(await db.rpc("np_revoke_sessions", { p_user: id }));
+  must(await db.from("np_member_recovery").update({ fails: 0, locked_until: null }).eq("user_id", id));
+  return { ok: true, message: "Password diganti. Silakan masuk dengan password baru." };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return reply({ message: "Metode tidak diizinkan." }, 405);
@@ -103,6 +135,25 @@ Deno.serve(async (req) => {
       if (!await allowed([`l|${username}|${ip}`, `l|ip|${ip}`, `l|u|${username}`], [10, 60, 30])) return reply(limit);
       return reply(await login(username, password));
     }
+    const question = String(b.question ?? "");
+    const answer = cleanAnswer(b.answer);
+    const validQa = QUESTIONS.includes(question) && answer.length >= 3;
+    const kurang = { message: "Pilih pertanyaan dan isi jawaban minimal 3 huruf." };
+
+    if (b.action === "reset") {
+      if (!await allowed([`x|ip|${ip}`], [10])) return reply(limit);
+      if (!validQa) return reply(kurang);
+      if (password.length < 8) return reply({ message: "Password minimal 8 karakter." });
+      return reply(await resetPassword(username, question, answer, password));
+    }
+    if (b.action === "set_recovery") {
+      if (!await allowed([`l|${username}|${ip}`, `l|ip|${ip}`, `l|u|${username}`], [10, 60, 30])) return reply(limit);
+      if (!validQa) return reply(kurang);
+      const masuk = await login(username, password);
+      if (!masuk.ok) return reply({ message: SALAH });
+      await saveRecovery(await userId(username), question, answer);
+      return reply({ ok: true, message: "Pertanyaan pemulihan tersimpan." });
+    }
     if (b.action === "register") {
       const whatsapp = normalizeWa(String(b.whatsapp ?? ""));
       if (!/^[a-z0-9_]{4,20}$/.test(username)) return reply({ message: "Username harus 4–20 karakter: huruf, angka, atau garis bawah." });
@@ -110,7 +161,17 @@ Deno.serve(async (req) => {
       if (password.length < 8) return reply({ message: "Password minimal 8 karakter." });
       if (!await allowed([`r|ip|${ip}`], [10])) return reply(limit);
       const ref = String(b.ref ?? "").toLowerCase();
-      return reply(await register(username, whatsapp, password, /^[a-z0-9_]{4,20}$/.test(ref) ? ref : ""));
+      if (b.question && !validQa) return reply(kurang);
+      const hasil = await register(username, whatsapp, password, /^[a-z0-9_]{4,20}$/.test(ref) ? ref : "");
+      if (hasil.ok && validQa) {
+        // akun sudah jadi; gagal menyimpan jawaban tidak boleh membatalkannya
+        try { await saveRecovery(await userId(username), question, answer); }
+        catch (e) {
+          console.error("np-member-auth recovery:", (e as Error).message);
+          hasil.message += " Pertanyaan pemulihan belum tersimpan, atur lagi di menu Masuk.";
+        }
+      }
+      return reply(hasil);
     }
     return reply({ message: "Aksi tidak dikenal." }, 400);
   } catch (e) {
