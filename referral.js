@@ -26,36 +26,58 @@
   // akun baru tidak punya email: nama diambil dari app_metadata (hanya bisa diisi server)
   window.npName = u => u.app_metadata?.np_username || u.email?.split('@')[0] || '';
 
-  // kartu link referal di halaman Akun
+  // kotak profil di bagian atas halaman Akun: username, level, link referral
+  const TIMBUL = 'margin:16px 0;padding:20px 18px;border-radius:18px;text-align:center;border:1px solid #dde3e7;'
+    + 'background:linear-gradient(180deg,#fff 0%,#fff 60%,#f1f3f5 100%);'
+    + 'box-shadow:inset 0 2px 0 #fff,inset 0 -4px 8px #071a220f,0 4px 0 #d3dade,0 12px 22px #071a2233';
+
   window.npRefMount = (root, db) => {
     if (!root || !db) return;
     const box = document.createElement('div');
-    box.className = 'card';
-    box.style.marginTop = '16px';
+    box.style.cssText = TIMBUL;
     box.hidden = true;
-    root.querySelector('.profile-link').before(box);
+    const link = root.querySelector('.profile-link');
+    (root.querySelector('.pi-box') || link).before(box);
+    link.hidden = true; // tidak perlu pindah halaman untuk melihat level
+    const style = document.createElement('style');
+    style.textContent = '.has-profile .pi-who{display:none}';
+    root.append(style);
     let giliran = 0;
 
     const draw = async () => {
       const mine = ++giliran;
       const { data: { session } } = await db.auth.getSession();
-      // hanya member username; akun Pi belum punya profil member
+      // hanya member username; akun Pi belum punya link referral
       const user = session && !session.user.app_metadata?.pi_username
         ? window.npName(session.user) : '';
       if (mine !== giliran) return;
       box.hidden = !user;
+      root.classList.toggle('has-profile', !!user);
       if (!user) return;
-      const link = `${location.origin}/${user}`;
-      box.innerHTML = `<h2>Link referal</h2><p>Ajak teman daftar lewat link ini. Anda dapat komisi 20% dari keuntungan setiap pesanan sukses mereka.</p>
-        <input readonly aria-label="Link referal">
+      box.innerHTML = `<h2 style="margin:0 0 10px"></h2><p data-level>Memuat level...</p>
+        <p style="margin:18px 0 8px;font-weight:700">Link referral</p>
+        <input readonly aria-label="Link referral" style="width:100%;text-align:center">
         <button type="button" class="btn" style="width:100%;margin-top:10px">Salin link</button>
         <p role="status"></p>`;
+      box.querySelector('h2').textContent = user;
       const input = box.querySelector('input'), note = box.querySelector('[role=status]');
-      input.value = link;
+      const level = box.querySelector('[data-level]');
+      input.value = `${location.origin}/${user}`;
       box.querySelector('button').onclick = async () => {
-        try { await navigator.clipboard.writeText(link); note.textContent = 'Link disalin.'; }
+        try { await navigator.clipboard.writeText(input.value); note.textContent = 'Link disalin.'; }
         catch { input.select(); note.textContent = 'Tekan lama pada link untuk menyalin.'; }
       };
+
+      const profil = await db.from('np_profiles').select('level').eq('id', session.user.id).maybeSingle();
+      if (mine !== giliran) return;
+      if (profil.error || !profil.data) level.textContent = 'Level belum bisa dimuat.';
+      else {
+        const nama = profil.data.level || 'Bronze';
+        const badge = document.createElement('span');
+        badge.className = `lvl ${nama.toLowerCase()}`;
+        badge.textContent = `★ ${nama}`;
+        level.replaceChildren(badge);
+      }
       const { data, error } = await db.rpc('np_my_referrals');
       if (mine === giliran && !error) note.textContent = `Teman yang sudah diajak: ${data}`;
     };
