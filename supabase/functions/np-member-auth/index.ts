@@ -110,7 +110,9 @@ const userId = async (username: string) =>
 
 async function resetPassword(username: string, question: string, answer: string, password: string) {
   const id = await userId(username);
-  if (!id) return { message: GAGAL };
+  if (!id) return { message: "Username tidak ditemukan." };
+  const punya = must(await db.from("np_member_recovery").select("user_id").eq("user_id", id).maybeSingle());
+  if (!punya) return { message: "Akun ini belum mengatur pertanyaan pemulihan." };
   const row = must(await db.rpc("np_recovery_take", { p_user: id }))?.[0];
   if (!row || row.question !== question || row.answer_hash !== await hashAnswer(answer, row.salt)) return { message: GAGAL };
   must(await db.auth.admin.updateUserById(id, { password }));
