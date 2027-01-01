@@ -23,6 +23,9 @@
   }
   window.npRef = baca;
 
+  // akun baru tidak punya email: nama diambil dari app_metadata (hanya bisa diisi server)
+  window.npName = u => u.app_metadata?.np_username || u.email?.split('@')[0] || '';
+
   // kartu link referal di halaman Akun
   window.npRefMount = (root, db) => {
     if (!root || !db) return;
@@ -38,7 +41,7 @@
       const { data: { session } } = await db.auth.getSession();
       // hanya member username; akun Pi belum punya profil member
       const user = session && !session.user.app_metadata?.pi_username
-        ? session.user.email.split('@')[0] : '';
+        ? window.npName(session.user) : '';
       if (mine !== giliran) return;
       box.hidden = !user;
       if (!user) return;
