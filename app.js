@@ -675,8 +675,7 @@ async function transactions(stale) {
   }
 }
 
-// halaman Akun: Daftar dan Masuk lewat Supabase Auth. Domain harus sama dengan yang di SQL.
-const MEMBER_DOMAIN = 'member.domainkamu.com';
+// halaman Akun: Daftar dan Masuk lewat Edge Function np-member-auth.
 // ---------- Registrasi & login member ----------
 // 08xx, 628xx, dan +628xx disimpan sebagai satu bentuk: 628xx. Aturan yang sama ada di SQL (np_normalize_wa).
 const normalizeWa = s => {
@@ -690,67 +689,28 @@ const PESAN = {
   waInvalid: 'Format WhatsApp tidak valid. Awali dengan 08, 628, atau +628.',
   password: 'Password tidak memenuhi ketentuan. Gunakan minimal 8 karakter.',
   koneksi: 'Gangguan koneksi. Periksa internet Anda lalu coba lagi.',
-  konfig: 'Konfigurasi Supabase bermasalah. Hubungi admin NOL PAY.',
-  limit: 'Terlalu banyak percobaan. Coba beberapa saat lagi.',
-  salah: 'Username atau password salah.'
+  konfig: 'Server akun bermasalah. Hubungi admin NOL PAY.'
 };
 
-// jenis error ditentukan dari kode dan status, bukan ditebak sebagai duplikat
-function authMessage(err) {
-  const code = String(err?.code || err?.error_code || ''), status = err?.status;
-  const msg = String(err?.message || '').toLowerCase();
-  const kode = code || (status ? `HTTP ${status}` : '');
-  const konfig = kode ? `${PESAN.konfig} (kode: ${kode})` : PESAN.konfig;
-  if (err?.name === 'AuthRetryableFetchError' || status === 0 || [408, 502, 503, 504].includes(status) || status >= 520
-    || /failed to fetch|fetch failed|networkerror|load failed|timeout/.test(msg)) return PESAN.koneksi;
-  // email konfirmasi tidak mungkin terkirim ke alamat virtual: ini salah pengaturan, bukan salah pengguna
-  if (['over_email_send_rate_limit', 'email_address_not_authorized', 'email_address_invalid', 'email_not_confirmed',
-    'signup_disabled', 'email_provider_disabled', 'PGRST202', 'PGRST301', '42501', '42883'].includes(code)
-    || /invalid api key|no api key|signups not allowed|signups are disabled|logins are disabled|email not confirmed|error sending|is invalid|not authorized/.test(msg)
-    || status === 401) return konfig;
-  if (code === 'weak_password' || err?.name === 'AuthWeakPasswordError' || /password should|weak password/.test(msg)) return PESAN.password;
-  if (code === 'invalid_credentials' || msg.includes('invalid login credentials')) return PESAN.salah;
-  if (status === 429 || msg.includes('rate limit')) return PESAN.limit;
-  if (code === 'user_already_exists' || msg.includes('already registered')) return PESAN.user;
-  return konfig;
-}
-
-// cek ketersediaan di server; jaminan akhirnya tetap UNIQUE di database
-async function takenMessage(username, whatsapp) {
-  const { data, error, status } = await db.rpc('np_check_member', { p_username: username, p_whatsapp: whatsapp });
-  if (error) throw { code: error.code, message: error.message, status };
-  if (typeof data?.username_taken !== 'boolean') throw { code: 'np_check_member', message: 'jawaban tidak dikenal' };
-  return [data.username_taken && PESAN.user, data.whatsapp_taken && PESAN.wa].filter(Boolean).join(' ');
-}
-
-async function registerMember(username, whatsapp, password) {
-  const taken = await takenMessage(username, whatsapp);
-  if (taken) return { message: taken };
-  const { data, error } = await db.auth.signUp({
-    email: `${username}@${MEMBER_DOMAIN}`, password,
-    options: { data: { username, whatsapp, ref: window.npRef?.() } }
-  });
+// password hanya dikirim lewat HTTPS ke fungsi server; Supabase Auth yang menyimpan hash-nya
+async function memberAuth(body) {
+  const { data, error } = await db.functions.invoke('np-member-auth', { body });
   if (error) {
-    console.error('NOL PAY REGISTER:', error);
-    const message = authMessage(error);
-    // koneksi putus: akun mungkin sudah terbuat, jadi jangan menebak "sudah terdaftar"
-    if (message === PESAN.koneksi) return { message: `${message} Jika akun sudah terbentuk, gunakan menu Masuk.` };
-    // dua pendaftaran bersamaan: database menolak yang kedua, cari tahu kolom mana yang bentrok
-    const race = await takenMessage(username, whatsapp).catch(() => '');
-    return { message: race || message };
+    console.error('NOL PAY AUTH:', error);
+    // koneksi putus saat daftar: akun mungkin sudah terbuat
+    if (error.name !== 'FunctionsFetchError') return { message: PESAN.konfig };
+    return { message: body.action === 'register' ? `${PESAN.koneksi} Jika akun sudah terbentuk, gunakan menu Masuk.` : PESAN.koneksi };
   }
-  if (data.session) return { ok: true, message: 'Pendaftaran berhasil. Anda sudah masuk.' };
-  // Confirm email aktif: Supabase menyamarkan email yang sudah ada sebagai user tanpa identitas
-  if (data.user?.identities?.length === 0) return { message: PESAN.user };
-  return { message: `${PESAN.konfig} (Confirm email masih aktif)` };
+  if (data.session) {
+    const r = await db.auth.setSession(data.session);
+    if (r.error) return { message: 'Sesi gagal dibuat. Gunakan menu Masuk.' };
+  }
+  return data;
 }
 
-async function loginMember(username, password) {
-  const { error } = await db.auth.signInWithPassword({ email: `${username}@${MEMBER_DOMAIN}`, password });
-  if (!error) return { ok: true, message: 'Login berhasil.' };
-  console.error('NOL PAY LOGIN:', error);
-  return { message: authMessage(error) };
-}
+const registerMember = (username, whatsapp, password) =>
+  memberAuth({ action: 'register', username, whatsapp, password, ref: window.npRef?.() });
+const loginMember = (username, password) => memberAuth({ action: 'login', username, password });
 
 function account() {
   const field = (id, label, type, attrs = '') => `<label for="${id}">${label}</label><input id="${id}" name="${id}" type="${type}" required ${attrs}>`;
@@ -816,7 +776,7 @@ function account() {
       note.textContent = result.message;
     } catch (err) {
       console.error('NOL PAY AUTH:', err);
-      note.textContent = authMessage(err);
+      note.textContent = PESAN.koneksi;
     } finally {
       btn.disabled = false;
     }
