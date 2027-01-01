@@ -41,16 +41,23 @@
         if (retry) retry.onclick = draw;
         return ofcBox(mine);
       }
-      box.innerHTML = `<div class="m-hero"><span>Komisi bulan</span>
-          <select aria-label="Pilih bulan komisi" style="width:100%;margin:6px 0;padding:10px;border-radius:12px;font:inherit;background:#fff;color:#111">${d.riwayat.map((h, i) => `<option value="${i}">${bulan(h.bulan)}</option>`).join('')}</select>
+      box.innerHTML = `<div class="m-hero"><span data-bulan>Komisi ${bulan(d.riwayat[0].bulan)}</span>
+          <input type="search" aria-label="Cari bulan komisi" placeholder="Cari bulan, misal: des" autocomplete="off" style="width:100%;margin:8px 0;padding:10px 14px;border-radius:12px;border:0;font:inherit;background:#fff;color:#111">
           <strong>${rp(d.riwayat[0].komisi)}</strong>
           <span>${Math.round(d.rate * 100)}% dari keuntungan pesanan sukses teman</span></div>
         <ul class="m-list">${row('Total teman diajak', d.total)}${row('Teman baru bulan ini', d.baru)}</ul>${pesanan}
         <h2>Teman Anda</h2>${d.teman.length
           ? `<ul class="m-list">${d.teman.map(t => row(`${esc(t.nama)}<small>${Number(t.transaksi)} transaksi</small>`, rp(t.komisi))).join('')}</ul>`
           : '<p>Belum ada teman. Bagikan link referal Anda di bawah.</p>'}`;
-      const pilih = box.querySelector('select');
-      pilih.onchange = () => box.querySelector('.m-hero strong').textContent = rp(d.riwayat[pilih.value].komisi);
+      // server selalu mengirim 6 bulan terakhir, jadi daftar ini bergeser sendiri tiap ganti bulan
+      const cari = box.querySelector('input[type=search]'), judul = box.querySelector('[data-bulan]');
+      const angka = box.querySelector('.m-hero strong');
+      cari.oninput = () => {
+        const q = cari.value.trim().toLowerCase();
+        const h = d.riwayat.find(x => bulan(x.bulan).toLowerCase().includes(q));
+        judul.textContent = h ? `Komisi ${bulan(h.bulan)}` : 'Bulan tidak ada dalam 6 bulan terakhir';
+        angka.textContent = h ? rp(h.komisi) : '-';
+      };
       await ofcBox(mine);
     };
 
