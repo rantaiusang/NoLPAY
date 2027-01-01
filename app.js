@@ -731,13 +731,57 @@ function account() {
     btn.disabled = true;
     note.textContent = 'Memproses...';
     try {
-      const { data, error } = isReg
-        ? await db.auth.signUp({ email, password, options: { data: { whatsapp: $('#reg-wa').value.trim(), ref: window.npRef?.() } } })
-        : await db.auth.signInWithPassword({ email, password });
-      if (error) {
-        console.error(error);
-        note.textContent = isReg ? 'Pendaftaran gagal. Username atau nomor WhatsApp mungkin sudah terdaftar.' : 'Username atau password salah.';
-      } else if (!data.session) {
+  const whatsapp = isReg
+    ? $('#reg-wa').value.trim().replace(/[\s-]/g, '')
+    : '';
+
+  const { data, error } = isReg
+    ? await db.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            username: user,
+            whatsapp,
+            ref: window.npRef?.()
+          }
+        }
+      })
+    : await db.auth.signInWithPassword({
+        email,
+        password
+      });
+
+  if (error) {
+    console.error('NOL PAY AUTH ERROR:', error);
+
+    const msg = String(error.message || '').toLowerCase();
+
+    if (msg.includes('already registered') ||
+        msg.includes('already exists') ||
+        msg.includes('duplicate')) {
+      note.textContent = 'Username atau akun sudah terdaftar.';
+    } else if (msg.includes('password')) {
+      note.textContent = 'Password tidak memenuhi ketentuan.';
+    } else if (msg.includes('rate limit')) {
+      note.textContent = 'Terlalu banyak percobaan. Coba beberapa saat lagi.';
+    } else {
+      note.textContent = 'Pendaftaran gagal: ' + error.message;
+    }
+  } else if (!data.session) {
+    note.textContent = 'Akun dibuat, tetapi konfirmasi email atau pengaturan login masih diperlukan.';
+  } else {
+    f.reset();
+    note.textContent = isReg
+      ? 'Pendaftaran berhasil. Anda sudah masuk.'
+      : 'Login berhasil.';
+  }
+} catch (err) {
+  console.error('NOL PAY AUTH:', err);
+  note.textContent = 'Koneksi bermasalah. Coba lagi.';
+} finally {
+  btn.disabled = false;
+}
         note.textContent = 'Akun dibuat, tetapi belum bisa masuk. Matikan Confirm email di Supabase.';
       } else {
         f.reset();
