@@ -551,3 +551,6 @@ html:has(dialog[open]){overflow:hidden}
 
 /* kunci geser kiri-kanan pada halaman; slider dan chips tetap bisa digeser */
 html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
+
+/* Sembunyikan tab kategori di Katalog (hanya tampilan). Hapus baris ini untuk memunculkan lagi. */
+.chips{display:none}
