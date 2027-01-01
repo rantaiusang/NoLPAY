@@ -41,23 +41,44 @@
         if (retry) retry.onclick = draw;
         return ofcBox(mine);
       }
-      box.innerHTML = `<div class="m-hero">          <input type="search" aria-label="Cari bulan komisi" placeholder="Cari bulan, misal: des" autocomplete="off" style="width:100%;margin:8px 0;padding:10px 14px;border-radius:12px;border:0;font:inherit;background:#fff;color:#111">
-          <span data-bulan style="display:block;margin-top:6px;font-size:1.2rem;font-weight:800;color:#fff">Komisi ${bulan(d.riwayat[0].bulan)}</span>
+      box.innerHTML = `<div class="m-hero">
+          <input type="search" aria-label="Cari bulan komisi" placeholder="Cari bulan, misal: des" autocomplete="off" style="width:100%;margin-bottom:8px;padding:10px 14px;border-radius:12px;border:0;font:inherit;background:#fff;color:#111">
+          <div data-saran hidden style="width:100%;margin-bottom:10px;border-radius:12px;overflow:hidden;background:#fff"></div>
+          <span data-bulan style="display:block;font-size:1.2rem;font-weight:800;color:#fff">Komisi ${bulan(d.riwayat[0].bulan)}</span>
           <strong>${rp(d.riwayat[0].komisi)}</strong>
           <span>${Math.round(d.rate * 100)}% dari keuntungan pesanan sukses teman</span></div>
         <ul class="m-list">${row('Total teman diajak', d.total)}${row('Teman baru bulan ini', d.baru)}</ul>${pesanan}
         <h2>Teman Anda</h2>${d.teman.length
           ? `<ul class="m-list">${d.teman.map(t => row(`${esc(t.nama)}<small>${Number(t.transaksi)} transaksi</small>`, rp(t.komisi))).join('')}</ul>`
           : '<p>Belum ada teman. Bagikan link referal Anda di bawah.</p>'}`;
-      // server selalu mengirim 6 bulan terakhir, jadi daftar ini bergeser sendiri tiap ganti bulan
-      const cari = box.querySelector('input[type=search]'), judul = box.querySelector('[data-bulan]');
-      const angka = box.querySelector('.m-hero strong');
-      cari.oninput = () => {
-        const q = cari.value.trim().toLowerCase();
-        const h = d.riwayat.find(x => bulan(x.bulan).toLowerCase().includes(q));
-        judul.textContent = h ? `Komisi ${bulan(h.bulan)}` : 'Bulan tidak ada dalam 6 bulan terakhir';
-        angka.textContent = h ? rp(h.komisi) : '-';
+      // server mengirim 6 bulan terakhir menurut kalender WIB, jadi daftar ini bergeser sendiri
+      const cari = box.querySelector('input[type=search]'), saran = box.querySelector('[data-saran]');
+      const pilih = h => {
+        box.querySelector('[data-bulan]').textContent = `Komisi ${bulan(h.bulan)}`;
+        box.querySelector('.m-hero strong').textContent = rp(h.komisi);
+        cari.value = bulan(h.bulan);
+        saran.hidden = true;
+        cari.blur();
       };
+      const cocok = () => d.riwayat.filter(h => bulan(h.bulan).toLowerCase().includes(cari.value.trim().toLowerCase()));
+      const tampil = () => {
+        const list = cocok();
+        saran.replaceChildren(...list.map(h => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = bulan(h.bulan);
+          b.style.cssText = 'display:block;width:100%;padding:12px 14px;border:0;border-bottom:1px solid #e2e8ec;background:#fff;color:#111;font:inherit;text-align:left';
+          b.onclick = () => pilih(h);
+          return b;
+        }));
+        if (!list.length) saran.innerHTML = '<p style="padding:12px 14px;color:#111">Tidak ada dalam 6 bulan terakhir.</p>';
+        saran.hidden = false;
+      };
+      const bulanIni = () => new Date().toISOString().slice(0, 7), dimuat = bulanIni();
+      cari.oninput = tampil;
+      // halaman yang dibiarkan terbuka sampai ganti bulan akan memuat ulang datanya
+      cari.onfocus = () => bulanIni() !== dimuat ? draw() : (cari.value = '', tampil());
+      cari.onkeydown = e => { if (e.key === 'Enter' && cocok()[0]) pilih(cocok()[0]); };
       await ofcBox(mine);
     };
 
