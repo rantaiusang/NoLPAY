@@ -41,8 +41,8 @@
         if (retry) retry.onclick = draw;
         return ofcBox(mine);
       }
-      box.innerHTML = `<div class="m-hero"><span data-bulan>Komisi ${bulan(d.riwayat[0].bulan)}</span>
-          <input type="search" aria-label="Cari bulan komisi" placeholder="Cari bulan, misal: des" autocomplete="off" style="width:100%;margin:8px 0;padding:10px 14px;border-radius:12px;border:0;font:inherit;background:#fff;color:#111">
+      box.innerHTML = `<div class="m-hero">          <input type="search" aria-label="Cari bulan komisi" placeholder="Cari bulan, misal: des" autocomplete="off" style="width:100%;margin:8px 0;padding:10px 14px;border-radius:12px;border:0;font:inherit;background:#fff;color:#111">
+          <span data-bulan style="display:block;margin-top:6px;font-size:1.2rem;font-weight:800;color:#fff">Komisi ${bulan(d.riwayat[0].bulan)}</span>
           <strong>${rp(d.riwayat[0].komisi)}</strong>
           <span>${Math.round(d.rate * 100)}% dari keuntungan pesanan sukses teman</span></div>
         <ul class="m-list">${row('Total teman diajak', d.total)}${row('Teman baru bulan ini', d.baru)}</ul>${pesanan}
