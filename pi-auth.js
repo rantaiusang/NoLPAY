@@ -69,7 +69,7 @@
       root.querySelectorAll('form.auth').forEach(f => f.hidden = !!session || f.id !== tab);
       if (session) {
         const u = session.user;
-        const name = u.app_metadata?.pi_username ? '@' + u.app_metadata.pi_username : u.email.split('@')[0];
+        const name = u.app_metadata?.pi_username ? '@' + u.app_metadata.pi_username : window.npName(u);
         const who = document.createElement('p');
         who.className = 'pi-who';
         who.textContent = `Masuk sebagai ${name}`;
