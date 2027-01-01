@@ -737,19 +737,17 @@ function account() {
       ${field('log-user', 'Username', 'text', 'autocomplete="username"')}
       ${field('log-pass', 'Password', 'password', 'autocomplete="current-password"')}
       <button class="btn">Login</button><p class="auth-note" role="status"></p>
-      <button type="button" class="chip" data-buka="rec">Lupa password?</button>
-      <button type="button" class="chip" data-buka="setq">Atur pertanyaan pemulihan</button></form>
-    <form class="auth" id="rec" hidden><h2>Lupa Password</h2><p>Jawab pertanyaan yang dipilih saat mengatur akun.</p>
+      <button type="button" data-buka="rec" style="display:block;width:100%;margin-top:8px;padding:12px;border:0;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer">Lupa password?</button></form>
+    <form class="auth" id="rec" hidden><h2>Lupa Password</h2><p>Jawab pertanyaan yang Anda pilih saat daftar, lalu buat password baru.</p>
       ${field('rec-user', 'Username', 'text', 'autocomplete="username"')}
       ${qa('rec')}
       ${field('rec-pass', 'Password baru', 'password', 'autocomplete="new-password" minlength="8"')}
-      <button class="btn">Ganti Password</button><p class="auth-note" role="status"></p>
-      <a id="lupa" href="https://wa.me/" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;padding:12px;font-weight:700">Tetap tidak bisa? Chat admin</a></form>
-    <form class="auth" id="setq" hidden><h2>Atur Pertanyaan Pemulihan</h2><p>Untuk akun lama. Masukkan password Anda sekarang.</p>
-      ${field('setq-user', 'Username', 'text', 'autocomplete="username"')}
-      ${field('setq-pass', 'Password', 'password', 'autocomplete="current-password"')}
+      <button class="btn">Ganti Password</button><p class="auth-note" role="status"></p></form>
+    <details id="setq" hidden style="margin:16px 0"><summary style="padding:12px;text-align:center;font-weight:700">Atur pertanyaan pemulihan</summary>
+      <form><p>Dipakai kalau Anda lupa password.</p>
+      ${field('setq-pass', 'Password sekarang', 'password', 'autocomplete="current-password"')}
       ${qa('setq')}
-      <button class="btn">Simpan</button><p class="auth-note" role="status"></p></form>
+      <button class="btn" style="width:100%;margin-top:16px">Simpan</button><p class="auth-note" role="status"></p></form></details>
     <a class="profile-link" href="#/akun/profil">Lihat level member</a></div>`;
   const tabs = [...view.querySelectorAll('[data-tab]')];
   window.npPiMount?.(view.querySelector('.account'), db);
@@ -757,19 +755,13 @@ function account() {
   window.npRefMount?.(view.querySelector('.account'), db);
   tabs.forEach(t => t.onclick = () => tabs.forEach(x => {
     x.setAttribute('aria-pressed', x === t); $('#' + x.dataset.tab).hidden = x !== t;
-    $('#rec').hidden = $('#setq').hidden = true;
+    $('#rec').hidden = true;
   }));
   view.querySelectorAll('[data-buka]').forEach(b => b.onclick = () => {
     const id = b.dataset.buka;
     $('#log').hidden = true; $('#' + id).hidden = false;
     $(`#${id}-user`).value = $('#log-user').value;
   });
-  // lupa password: buka chat admin. Reset tetap dilakukan admin setelah nomor dicocokkan.
-  $('#lupa').onclick = e => {
-    const u = $('#rec-user').value.trim().toLowerCase();
-    e.currentTarget.href = WA_URL.split('?')[0] + '?text=' + encodeURIComponent(
-      `Halo NOL PAY, saya lupa password. Username saya: ${u}\nSaya mengirim pesan dari nomor WhatsApp yang terdaftar.`);
-  };
   const wa = $('#reg-wa');
   wa.oninput = () => wa.setCustomValidity(!wa.value || normalizeWa(wa.value) ? '' : PESAN.waInvalid);
   const p1 = $('#reg-pass'), p2 = $('#reg-pass2');
@@ -818,28 +810,40 @@ function account() {
     }
   });
   // form pemulihan memakai penanganan sendiri, menggantikan handler daftar/masuk di atas
-  [['rec', 'reset'], ['setq', 'set_recovery']].forEach(([id, action]) => {
-    const f = $('#' + id);
-    f.onsubmit = async e => {
-      e.preventDefault();
-      const note = f.querySelector('.auth-note'), btn = f.querySelector('button.btn');
-      if (!db) return note.textContent = PESAN.konfig;
-      if (!f.reportValidity()) return;
-      btn.disabled = true;
-      note.textContent = 'Memproses...';
-      try {
-        const result = await memberAuth({ action, username: $(`#${id}-user`).value.trim().toLowerCase(),
-          password: $(`#${id}-pass`).value, question: $(`#${id}-q`).value, answer: $(`#${id}-a`).value });
-        if (result.ok) f.reset();
-        note.textContent = result.message;
-      } catch (err) {
-        console.error('NOL PAY AUTH:', err);
-        note.textContent = PESAN.koneksi;
-      } finally {
-        btn.disabled = false;
-      }
-    };
-  });
+  let member = '';
+  const kirim = (f, action, username) => f.onsubmit = async e => {
+    e.preventDefault();
+    const id = action === 'reset' ? 'rec' : 'setq';
+    const note = f.querySelector('.auth-note'), btn = f.querySelector('button.btn');
+    if (!db) return note.textContent = PESAN.konfig;
+    btn.disabled = true;
+    note.textContent = 'Memproses...';
+    try {
+      const result = await memberAuth({ action, username: username(),
+        password: $(`#${id}-pass`).value, question: $(`#${id}-q`).value, answer: $(`#${id}-a`).value });
+      if (result.ok) f.reset();
+      note.textContent = result.message;
+    } catch (err) {
+      console.error('NOL PAY AUTH:', err);
+      note.textContent = PESAN.koneksi;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  kirim($('#rec'), 'reset', () => $('#rec-user').value.trim().toLowerCase());
+  const box = $('#setq');
+  kirim(box.querySelector('form'), 'set_recovery', () => member);
+  // kotak atur pertanyaan hanya untuk member yang sudah masuk (bukan akun Pi)
+  const tampil = session => {
+    const u = session?.user;
+    member = u && !u.app_metadata?.pi_username ? window.npName?.(u) || '' : '';
+    box.hidden = !member;
+  };
+  if (db) {
+    db.auth.getSession().then(r => tampil(r.data.session));
+    const { data: { subscription } } = db.auth.onAuthStateChange((_, session) =>
+      box.isConnected ? tampil(session) : subscription.unsubscribe());
+  }
 }
 
 // level member belum aktif; nanti ditentukan server dari transaksi sukses
