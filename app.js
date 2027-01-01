@@ -230,7 +230,7 @@ function typing(input) {
 const HOME_KEY = 'np_home';
 const savedHome = () => { try { return JSON.parse(localStorage.getItem(HOME_KEY)) || null; } catch { return null; } };
 function saveHome(games) {
-  const light = games.slice(0, 8).map(({ name, slug, logo_url, banner_url, cat, packs }) => ({ name, slug, logo_url, banner_url, cat,
+  const light = utamaDulu(games).slice(0, 8).map(({ name, slug, logo_url, banner_url, cat, packs }) => ({ name, slug, logo_url, banner_url, cat,
     packs: packs.filter(p => p.image_url).slice(0, 1).map(p => ({ image_url: p.image_url })) }));
   try { localStorage.setItem(HOME_KEY, JSON.stringify(light)); } catch {}
 }
@@ -332,7 +332,15 @@ function homeShell() {
   if (old?.length) homeData(old);
 }
 
+// Produk utama di beranda (hanya tampilan). Ubah urutan atau tambah nama di sini.
+const UTAMA = [/bigo/i, /roblox/i, /pubg/i];
+function utamaDulu(games) {
+  const atas = UTAMA.map(re => games.find(g => re.test(g.name))).filter(Boolean);
+  return [...atas, ...games.filter(g => !atas.includes(g))];
+}
+
 function homeData(games) {
+  games = utamaDulu(games);
   $('#home-data').innerHTML = `${slider(games)}
     <div class="head"><h2>Produk pilihan</h2><a href="#/katalog">Lihat semua</a></div>${cards(games.slice(0, 4))}`;
   runSlider();
