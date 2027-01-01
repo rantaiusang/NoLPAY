@@ -90,7 +90,7 @@ async function register(username: string, whatsapp: string, password: string, re
 // ---- pertanyaan pemulihan ----
 const QUESTIONS = ["ibu", "makanan"];
 const cleanAnswer = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 60);
-const GAGAL = "Data tidak cocok, atau percobaan terkunci. Hubungi admin bila perlu.";
+const GAGAL = "Data tidak cocok. Setelah 5 kali salah, reset terkunci 24 jam.";
 
 async function hashAnswer(answer: string, salt: string) {
   const enc = new TextEncoder();
