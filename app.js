@@ -716,12 +716,14 @@ async function memberAuth(body) {
   return data;
 }
 
-const registerMember = (username, whatsapp, password) =>
-  memberAuth({ action: 'register', username, whatsapp, password, ref: window.npRef?.() });
+const registerMember = (username, whatsapp, password, question, answer) =>
+  memberAuth({ action: 'register', username, whatsapp, password, question, answer, ref: window.npRef?.() });
 const loginMember = (username, password) => memberAuth({ action: 'login', username, password });
 
 function account() {
   const field = (id, label, type, attrs = '') => `<label for="${id}">${label}</label><input id="${id}" name="${id}" type="${type}" required ${attrs}>`;
+  const qa = id => `<label for="${id}-q">Pertanyaan pemulihan</label><select id="${id}-q" required><option value="">Pilih pertanyaan</option><option value="ibu">Nama ibu kandung</option><option value="makanan">Makanan favorit</option></select>
+      ${field(id + '-a', 'Jawaban', 'text', 'autocomplete="off" minlength="3" maxlength="60"')}`;
   view.innerHTML = `<div class="account"><h1 class="title">Akun</h1>
     <div class="auth-tabs" role="group" aria-label="Pilih formulir"><button type="button" data-tab="reg" aria-pressed="true">Daftar</button><button type="button" data-tab="log" aria-pressed="false">Masuk</button></div>
     <form class="auth" id="reg"><h2>Register Member</h2><p>Gratis. Setelah daftar, Anda mendapat link referral dengan komisi 20% dari keuntungan pesanan sukses teman.</p>
@@ -729,12 +731,25 @@ function account() {
       ${field('reg-wa', 'No. WhatsApp', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08xxxxxxxxxx" title="Awali dengan 08, 628, atau +628"')}
       ${field('reg-pass', 'Password', 'password', 'autocomplete="new-password" minlength="8"')}
       ${field('reg-pass2', 'Ulangi Password', 'password', 'autocomplete="new-password"')}
+      ${qa('reg')}
       <button class="btn">Register Akun</button><p class="auth-note" role="status"></p></form>
     <form class="auth" id="log" hidden><h2>Login Member</h2><p>Masuk menggunakan akun yang sudah terdaftar</p>
       ${field('log-user', 'Username', 'text', 'autocomplete="username"')}
       ${field('log-pass', 'Password', 'password', 'autocomplete="current-password"')}
       <button class="btn">Login</button><p class="auth-note" role="status"></p>
-      <a id="lupa" href="https://wa.me/" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;padding:12px;font-weight:700">Lupa password?</a></form>
+      <button type="button" class="chip" data-buka="rec">Lupa password?</button>
+      <button type="button" class="chip" data-buka="setq">Atur pertanyaan pemulihan</button></form>
+    <form class="auth" id="rec" hidden><h2>Lupa Password</h2><p>Jawab pertanyaan yang dipilih saat mengatur akun.</p>
+      ${field('rec-user', 'Username', 'text', 'autocomplete="username"')}
+      ${qa('rec')}
+      ${field('rec-pass', 'Password baru', 'password', 'autocomplete="new-password" minlength="8"')}
+      <button class="btn">Ganti Password</button><p class="auth-note" role="status"></p>
+      <a id="lupa" href="https://wa.me/" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;padding:12px;font-weight:700">Tetap tidak bisa? Chat admin</a></form>
+    <form class="auth" id="setq" hidden><h2>Atur Pertanyaan Pemulihan</h2><p>Untuk akun lama. Masukkan password Anda sekarang.</p>
+      ${field('setq-user', 'Username', 'text', 'autocomplete="username"')}
+      ${field('setq-pass', 'Password', 'password', 'autocomplete="current-password"')}
+      ${qa('setq')}
+      <button class="btn">Simpan</button><p class="auth-note" role="status"></p></form>
     <a class="profile-link" href="#/akun/profil">Lihat level member</a></div>`;
   const tabs = [...view.querySelectorAll('[data-tab]')];
   window.npPiMount?.(view.querySelector('.account'), db);
@@ -742,10 +757,16 @@ function account() {
   window.npRefMount?.(view.querySelector('.account'), db);
   tabs.forEach(t => t.onclick = () => tabs.forEach(x => {
     x.setAttribute('aria-pressed', x === t); $('#' + x.dataset.tab).hidden = x !== t;
+    $('#rec').hidden = $('#setq').hidden = true;
   }));
+  view.querySelectorAll('[data-buka]').forEach(b => b.onclick = () => {
+    const id = b.dataset.buka;
+    $('#log').hidden = true; $('#' + id).hidden = false;
+    $(`#${id}-user`).value = $('#log-user').value;
+  });
   // lupa password: buka chat admin. Reset tetap dilakukan admin setelah nomor dicocokkan.
   $('#lupa').onclick = e => {
-    const u = $('#log-user').value.trim().toLowerCase();
+    const u = $('#rec-user').value.trim().toLowerCase();
     e.currentTarget.href = WA_URL.split('?')[0] + '?text=' + encodeURIComponent(
       `Halo NOL PAY, saya lupa password. Username saya: ${u}\nSaya mengirim pesan dari nomor WhatsApp yang terdaftar.`);
   };
@@ -786,7 +807,7 @@ function account() {
     btn.disabled = true;
     note.textContent = 'Memproses...';
     try {
-      const result = isReg ? await registerMember(user, whatsapp, password) : await loginMember(user, password);
+      const result = isReg ? await registerMember(user, whatsapp, password, $('#reg-q').value, $('#reg-a').value) : await loginMember(user, password);
       if (result.ok) f.reset();
       note.textContent = result.message;
     } catch (err) {
@@ -795,6 +816,29 @@ function account() {
     } finally {
       btn.disabled = false;
     }
+  });
+  // form pemulihan memakai penanganan sendiri, menggantikan handler daftar/masuk di atas
+  [['rec', 'reset'], ['setq', 'set_recovery']].forEach(([id, action]) => {
+    const f = $('#' + id);
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const note = f.querySelector('.auth-note'), btn = f.querySelector('button.btn');
+      if (!db) return note.textContent = PESAN.konfig;
+      if (!f.reportValidity()) return;
+      btn.disabled = true;
+      note.textContent = 'Memproses...';
+      try {
+        const result = await memberAuth({ action, username: $(`#${id}-user`).value.trim().toLowerCase(),
+          password: $(`#${id}-pass`).value, question: $(`#${id}-q`).value, answer: $(`#${id}-a`).value });
+        if (result.ok) f.reset();
+        note.textContent = result.message;
+      } catch (err) {
+        console.error('NOL PAY AUTH:', err);
+        note.textContent = PESAN.koneksi;
+      } finally {
+        btn.disabled = false;
+      }
+    };
   });
 }
 
