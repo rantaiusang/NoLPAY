@@ -733,7 +733,8 @@ function account() {
     <form class="auth" id="log" hidden><h2>Login Member</h2><p>Masuk menggunakan akun yang sudah terdaftar</p>
       ${field('log-user', 'Username', 'text', 'autocomplete="username"')}
       ${field('log-pass', 'Password', 'password', 'autocomplete="current-password"')}
-      <button class="btn">Login</button><p class="auth-note" role="status"></p></form>
+      <button class="btn">Login</button><p class="auth-note" role="status"></p>
+      <a id="lupa" href="https://wa.me/" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;padding:12px;font-weight:700">Lupa password?</a></form>
     <a class="profile-link" href="#/akun/profil">Lihat level member</a></div>`;
   const tabs = [...view.querySelectorAll('[data-tab]')];
   window.npPiMount?.(view.querySelector('.account'), db);
@@ -742,6 +743,12 @@ function account() {
   tabs.forEach(t => t.onclick = () => tabs.forEach(x => {
     x.setAttribute('aria-pressed', x === t); $('#' + x.dataset.tab).hidden = x !== t;
   }));
+  // lupa password: buka chat admin. Reset tetap dilakukan admin setelah nomor dicocokkan.
+  $('#lupa').onclick = e => {
+    const u = $('#log-user').value.trim().toLowerCase();
+    e.currentTarget.href = WA_URL.split('?')[0] + '?text=' + encodeURIComponent(
+      `Halo NOL PAY, saya lupa password. Username saya: ${u}\nSaya mengirim pesan dari nomor WhatsApp yang terdaftar.`);
+  };
   const wa = $('#reg-wa');
   wa.oninput = () => wa.setCustomValidity(!wa.value || normalizeWa(wa.value) ? '' : PESAN.waInvalid);
   const p1 = $('#reg-pass'), p2 = $('#reg-pass2');
