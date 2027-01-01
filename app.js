@@ -786,10 +786,18 @@ function account() {
 // level member belum aktif; nanti ditentukan server dari transaksi sukses
 const LEVELS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
 const levelBadge = level => `<span class="lvl ${level.toLowerCase()}">★ ${level}</span>`;
-function profile() {
+async function profile() {
   view.innerHTML = `<div class="account"><h1 class="title">Profil</h1>
-    <div class="auth profile"><h2>Member NOL PAY</h2><p>Level belum aktif. Level akan dihitung dari transaksi sukses.</p></div>
+    <div class="auth profile"><h2>Member NOL PAY</h2><p>Level dihitung dari transaksi sukses.</p><div id="my-level" role="status">Memuat level...</div></div>
     <h2>Level member</h2><div class="levels">${LEVELS.map(levelBadge).join('')}</div></div>`;
+  const box = $('#my-level');
+  if (!db) return box.textContent = 'Level belum bisa dimuat.';
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) return box.innerHTML = '<a href="#/akun">Masuk untuk melihat level Anda</a>';
+  const { data, error } = await db.from('np_profiles').select('level').eq('id', session.user.id).maybeSingle();
+  if (error || !data) { if (error) console.error(error); return box.textContent = 'Level belum bisa dimuat.'; }
+  const level = LEVELS.find(l => l.toLowerCase() === String(data.level || 'Bronze').toLowerCase());
+  box.innerHTML = level ? levelBadge(level) : esc(data.level);
 }
 
 let turn = 0;
