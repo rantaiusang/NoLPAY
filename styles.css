@@ -548,3 +548,6 @@ html:has(dialog[open]){overflow:hidden}
 .m-list b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .m-list small{display:block;color:var(--muted)}
 .m-orders{display:block;margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--soft);color:var(--ink)}
+
+/* kunci geser kiri-kanan pada halaman; slider dan chips tetap bisa digeser */
+html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
