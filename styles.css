@@ -554,3 +554,11 @@ html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
 
 /* Sembunyikan tab kategori di Katalog (hanya tampilan). Hapus baris ini untuk memunculkan lagi. */
 .chips{display:none}
+
+/* Kolom isian Daftar, Masuk, dan pemulihan dibuat menyembul */
+.account .auth input,.account .auth select,#setq input,#setq select{
+  background:linear-gradient(180deg,#fff 0%,#fff 60%,#f1f3f5 100%);color:#111;border:1px solid #dde3e7;border-radius:16px;
+  box-shadow:inset 0 2px 0 #fff,inset 0 -3px 6px #071a220f,0 4px 0 #d3dade,0 8px 16px #071a2226;margin-bottom:6px}
+.account .auth input:focus,.account .auth select:focus,#setq input:focus,#setq select:focus{
+  background:#fff;border-color:var(--primary);
+  box-shadow:0 0 0 4px #21c6b72b,0 4px 0 #9ddfd8,0 10px 18px #071a2233}
