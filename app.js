@@ -787,17 +787,40 @@ function account() {
 const LEVELS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
 const levelBadge = level => `<span class="lvl ${level.toLowerCase()}">★ ${level}</span>`;
 async function profile() {
-  view.innerHTML = `<div class="account"><h1 class="title">Profil</h1>
-    <div class="auth profile"><h2>Member NOL PAY</h2><p>Level dihitung dari transaksi sukses.</p><div id="my-level" role="status">Memuat level...</div></div>
-    <h2>Level member</h2><div class="levels">${LEVELS.map(levelBadge).join('')}</div></div>`;
-  const box = $('#my-level');
-  if (!db) return box.textContent = 'Level belum bisa dimuat.';
+  view.innerHTML = `<style>
+    .pf{display:grid;gap:18px;text-align:center}
+    .pf-box{padding:20px 18px;border-radius:18px;border:1px solid #dde3e7;background:linear-gradient(180deg,#fff 0%,#fff 60%,#f1f3f5 100%);
+      box-shadow:inset 0 2px 0 #fff,inset 0 -4px 8px #071a220f,0 4px 0 #d3dade,0 12px 22px #071a2233}
+    .pf-box h2{margin:0 0 10px}.pf-box input{width:100%;text-align:center;margin-bottom:12px}.pf-box .btn{width:100%}
+    .pf .levels{justify-content:center}</style>
+    <div class="account"><h1 class="title">Profil</h1><div class="pf">
+      <div class="pf-box" id="pf-me" role="status">Memuat profil...</div>
+      <div class="pf-box" id="pf-ref" hidden></div>
+      <div class="pf-box"><h2>Tingkatan level</h2><div class="levels">${LEVELS.map(levelBadge).join('')}</div></div>
+    </div></div>`;
+  const me = $('#pf-me'), ref = $('#pf-ref');
+  if (!db) return me.textContent = 'Profil belum bisa dimuat.';
   const { data: { session } } = await db.auth.getSession();
-  if (!session) return box.innerHTML = '<a href="#/akun">Masuk untuk melihat level Anda</a>';
-  const { data, error } = await db.from('np_profiles').select('level').eq('id', session.user.id).maybeSingle();
-  if (error || !data) { if (error) console.error(error); return box.textContent = 'Level belum bisa dimuat.'; }
-  const level = LEVELS.find(l => l.toLowerCase() === String(data.level || 'Bronze').toLowerCase());
-  box.innerHTML = level ? levelBadge(level) : esc(data.level);
+  if (!session) return me.innerHTML = '<a href="#/akun">Masuk untuk melihat profil Anda</a>';
+  const u = session.user, pi = u.app_metadata?.pi_username, name = pi ? '@' + pi : window.npName(u);
+  const { data, error } = await db.from('np_profiles').select('level').eq('id', u.id).maybeSingle();
+  if (!me.isConnected) return;
+  if (error) console.error(error);
+  const level = data && LEVELS.find(l => l.toLowerCase() === String(data.level || 'Bronze').toLowerCase());
+  me.innerHTML = `<h2>${esc(name)}</h2>${level ? levelBadge(level) : '<p>Level belum bisa dimuat.</p>'}`;
+
+  if (pi) return; // akun Pi belum punya link referral
+  ref.hidden = false;
+  ref.innerHTML = `<h2>Link referral</h2><input readonly aria-label="Link referral">
+    <button type="button" class="btn">Salin link</button><p role="status"></p>`;
+  const input = ref.querySelector('input'), note = ref.querySelector('p');
+  input.value = `${location.origin}/${name}`;
+  ref.querySelector('button').onclick = async () => {
+    try { await navigator.clipboard.writeText(input.value); note.textContent = 'Link disalin.'; }
+    catch { input.select(); note.textContent = 'Tekan lama pada link untuk menyalin.'; }
+  };
+  const count = await db.rpc('np_my_referrals');
+  if (!count.error) note.textContent = `Teman yang sudah diajak: ${count.data}`;
 }
 
 let turn = 0;
