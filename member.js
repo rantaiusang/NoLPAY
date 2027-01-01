@@ -41,13 +41,16 @@
         if (retry) retry.onclick = draw;
         return ofcBox(mine);
       }
-      box.innerHTML = `<div class="m-hero"><span>Komisi ${bulan(d.riwayat[0].bulan)}</span><strong>${rp(d.komisi)}</strong>
+      box.innerHTML = `<div class="m-hero"><span>Komisi bulan</span>
+          <select aria-label="Pilih bulan komisi" style="width:100%;margin:6px 0;padding:10px;border-radius:12px;font:inherit;background:#fff;color:#111">${d.riwayat.map((h, i) => `<option value="${i}">${bulan(h.bulan)}</option>`).join('')}</select>
+          <strong>${rp(d.riwayat[0].komisi)}</strong>
           <span>${Math.round(d.rate * 100)}% dari keuntungan pesanan sukses teman</span></div>
         <ul class="m-list">${row('Total teman diajak', d.total)}${row('Teman baru bulan ini', d.baru)}</ul>${pesanan}
         <h2>Teman Anda</h2>${d.teman.length
           ? `<ul class="m-list">${d.teman.map(t => row(`${esc(t.nama)}<small>${Number(t.transaksi)} transaksi</small>`, rp(t.komisi))).join('')}</ul>`
-          : '<p>Belum ada teman. Bagikan link referal Anda di bawah.</p>'}
-        <h2>Komisi 6 bulan</h2><ul class="m-list">${d.riwayat.map(h => row(bulan(h.bulan), rp(h.komisi))).join('')}</ul>`;
+          : '<p>Belum ada teman. Bagikan link referal Anda di bawah.</p>'}`;
+      const pilih = box.querySelector('select');
+      pilih.onchange = () => box.querySelector('.m-hero strong').textContent = rp(d.riwayat[pilih.value].komisi);
       await ofcBox(mine);
     };
 
