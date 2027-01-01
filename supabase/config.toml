@@ -5,3 +5,7 @@ verify_jwt = false
 # login Pi: pengunjung belum punya sesi, token Pi diperiksa di dalam fungsi
 [functions.np-pi-auth]
 verify_jwt = false
+
+# registrasi/login member: pengunjung belum punya sesi
+[functions.np-member-auth]
+verify_jwt = false
